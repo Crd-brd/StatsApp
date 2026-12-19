@@ -20,14 +20,35 @@ android {
         applicationId = "com.example.clashapp"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0"
+        // the release workflow passes these in; local builds fall back to the defaults
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 4
+        versionName = System.getenv("VERSION_NAME") ?: "4.0"
         buildConfigField("String", "CLASH_API_KEY", "\"$clashKey\"")
+    }
+    // permanent signing key, supplied by the GitHub release workflow (so updates install over each other)
+    val releaseKeystore: String? = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
             // run like a release build (the debuggable flag makes apps noticeably slower and heavier)
             isDebuggable = false
+        }
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     buildFeatures {
