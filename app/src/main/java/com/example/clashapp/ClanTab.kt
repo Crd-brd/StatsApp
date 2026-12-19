@@ -1,0 +1,524 @@
+package com.example.clashapp
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+fun ClanTab(vm: MainViewModel) {
+    val clanState by vm.clan.collectAsStateWithLifecycle()
+    val warState by vm.war.collectAsStateWithLifecycle()
+    val liveState by vm.live.collectAsStateWithLifecycle()
+    val hist by vm.history.collectAsStateWithLifecycle()
+
+    val clan = clanState.dataOrNull()
+    val war = warState.dataOrNull()
+
+    // derived data is cached between recompositions
+    val donTotals = remember(hist) { donationTotals(hist, System.currentTimeMillis() - 28L * 86_400_000L) }
+    val all = remember(clan, war, donTotals) {
+        if (clan == null) emptyList() else buildMembers(clan, war, donTotals)
+    }
+    val sorted = remember(all, vm.sort) { sortMembers(all, vm.sort) }
+    val analytics = remember(clan) { clan?.let { computeAnalytics(it, System.currentTimeMillis()) } }
+
+    // live war data is only fetched when the War page is actually open
+    LaunchedEffect(clan?.tag, vm.clanPage) {
+        if (clan != null && vm.clanPage == 1) vm.loadLive()
+    }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { SearchHeader(vm) }
+
+        when (val s = clanState) {
+            Load.Idle -> item {
+                Text(
+                    "Search a clan tag, or tap the clan on a player profile.",
+                    Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                )
+            }
+            Load.Loading -> item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            is Load.Error -> item {
+                Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            }
+            is Load.Success -> {
+                val c = s.data
+                item { ClanHeader(c, vm) }
+                item { ClanStats(c) }
+                item { PageTabs(vm) }
+                when (vm.clanPage) {
+                    0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
+                    1 -> warItems(liveState, war, c.tag) { vm.loadLive(force = true) }
+                    2 -> {
+                        if (analytics != null) analyticsItems(c, war, analytics, hist)
+                    }
+                    3 -> historyItems(vm, c, hist)
+                    else -> copyItems(vm, sorted)
+                }
+            }
+        }
+    }
+}
+
+// ================================================================ header
+
+@Composable
+private fun SearchHeader(vm: MainViewModel) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(ClanHero))
+            .statusBarsPadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            "CLAN", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.secondary, letterSpacing = 4.sp
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = vm.clanInput,
+                onValueChange = { vm.clanInput = it },
+                label = { Text("Clan tag (e.g. #L2Y2L2PC)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Button(onClick = { vm.searchClan(force = true) }) { Text("Go") }
+        }
+        StarDropdown(vm.stars.filter { it.isClan }) { vm.openClan(it.tag) }
+    }
+}
+
+@Composable
+private fun ClanHeader(c: Clan, vm: MainViewModel) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    c.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(c.tag, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+                Text(
+                    listOfNotNull(c.location?.name, c.type?.let { "Join: $it" }).joinToString("  \u2022  "),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+        if (!c.description.isNullOrBlank()) {
+            Text(
+                c.description, Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+            )
+        }
+        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            StarToggle(vm.isStarred(c.tag, true)) { vm.toggleStar(c.tag, c.name, true) }
+            TextButton(onClick = { vm.searchClan(force = true) }) { Text("\uD83D\uDD04 Refresh") }
+            TextButton(onClick = { vm.saveSnapshotNow() }) { Text("\uD83D\uDCBE Save") }
+        }
+    }
+}
+
+@Composable
+private fun ClanStats(c: Clan) {
+    val stats = listOf(
+        "Score" to "${c.clanScore}",
+        "War trophies" to "${c.clanWarTrophies}",
+        "Donations/wk" to "${c.donationsPerWeek}",
+        "Required" to "${c.requiredTrophies}"
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        stats.forEach { (label, value) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    value, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageTabs(vm: MainViewModel) {
+    ScrollableTabRow(
+        selectedTabIndex = vm.clanPage,
+        edgePadding = 8.dp,
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        listOf("Overview", "War", "Analytics", "History", "Copy").forEachIndexed { i, title ->
+            Tab(
+                selected = vm.clanPage == i,
+                onClick = { vm.clanPage = i },
+                text = { Text(title) }
+            )
+        }
+    }
+}
+
+// ================================================================ overview page
+
+private fun LazyListScope.overviewItems(
+    vm: MainViewModel,
+    all: List<MemberView>,
+    sorted: List<MemberView>,
+    hasWar: Boolean,
+    hasHist: Boolean,
+    warState: Load<WarData>
+) {
+    item { WarNote(warState, hasHist) }
+    item { TopPerformers(all, hasWar, hasHist) { vm.openPlayer(it) } }
+    item { SortChips(vm) }
+    item {
+        Text(
+            "Members (${sorted.size})  \u2022  tap a name for the profile, \u25BE for details",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+        )
+    }
+    itemsIndexed(sorted, key = { _, v -> v.m.tag }) { i, v ->
+        MemberRow(
+            pos = i + 1,
+            v = v,
+            key = vm.sort,
+            expanded = vm.expandedTag == v.m.tag,
+            hasWar = hasWar,
+            hasHist = hasHist,
+            onOpen = { vm.openPlayer(v.m.tag) },
+            onToggle = { vm.expandedTag = if (vm.expandedTag == v.m.tag) null else v.m.tag }
+        )
+    }
+    item { Spacer(Modifier.height(16.dp)) }
+}
+
+@Composable
+private fun WarNote(warState: Load<WarData>, hasHist: Boolean) {
+    val war = when (warState) {
+        Load.Idle -> ""
+        Load.Loading -> "Loading war log\u2026"
+        is Load.Error -> "${warState.message} MVP score uses donations only."
+        is Load.Success -> "War data: last ${warState.data.weeksCounted} weeks"
+    }
+    val don = if (hasHist) "Donations: saved history (28 days)" else "Donations: current week"
+    Text(
+        listOf(war, don).filter { it.isNotEmpty() }.joinToString("  \u2022  "),
+        fontSize = 11.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+    )
+}
+
+@Composable
+private fun TopPerformers(
+    all: List<MemberView>,
+    hasWar: Boolean,
+    hasHist: Boolean,
+    onOpen: (String) -> Unit
+) {
+    if (all.isEmpty()) return
+    val mvp = all.maxByOrNull { it.mvpScore } ?: return
+    val topDonor = all.maxByOrNull { it.m.donations } ?: return
+    val topTrophies = all.maxByOrNull { it.m.trophies } ?: return
+    val topWar = if (hasWar) all.maxByOrNull { it.warFame } else null
+
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Top performers", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF059669))))
+                .clickable { onOpen(mvp.m.tag) }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                "\uD83D\uDC51 MOST VALUABLE MEMBER", fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = Color.White
+            )
+            Text(mvp.m.name, fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
+            Text(
+                "Score ${mvp.mvpScore}/100  \u2022  ${mvp.donBasis} donated" +
+                    if (hasWar) "  \u2022  ${mvp.warFame} war fame" else "",
+                color = Color.White
+            )
+            if (hasWar) {
+                Text(
+                    "${mvp.warDecks} war decks over ${mvp.warWeeks} active week(s)",
+                    fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f)
+                )
+            }
+            val src = if (hasHist) "saved history, 28 days" else "this week"
+            Text(
+                if (hasWar) "40% donations ($src) + 60% war fame (last 5 weeks)"
+                else "Donations only ($src) - war log unavailable",
+                fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f)
+            )
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniCard("\uD83C\uDF81 Top donor", topDonor.m.name, "${topDonor.m.donations}", Modifier.weight(1f)) {
+                onOpen(topDonor.m.tag)
+            }
+            if (topWar != null) {
+                MiniCard("\u2694 Top war", topWar.m.name, "${topWar.warFame}", Modifier.weight(1f)) {
+                    onOpen(topWar.m.tag)
+                }
+            }
+            MiniCard("\uD83C\uDFC6 Top trophies", topTrophies.m.name, "${topTrophies.m.trophies}", Modifier.weight(1f)) {
+                onOpen(topTrophies.m.tag)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniCard(
+    title: String, name: String, value: String,
+    modifier: Modifier = Modifier, onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        Text(name, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary)
+    }
+}
+
+@Composable
+private fun SortChips(vm: MainViewModel) {
+    Column {
+        Text(
+            "Sort by", fontSize = 12.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(SortKey.values().toList()) { k ->
+                FilterChip(
+                    selected = vm.sort == k,
+                    onClick = { vm.sort = k },
+                    label = { Text(k.label) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberRow(
+    pos: Int,
+    v: MemberView,
+    key: SortKey,
+    expanded: Boolean,
+    hasWar: Boolean,
+    hasHist: Boolean,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit
+) {
+    val m = v.m
+    val (value, label) = metricFor(v, key)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "#$pos", Modifier.width(38.dp), fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(m.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        roleLabel(m.role) + "  \u2022  \u2B06${m.donations}  \u2B07${m.donationsReceived}  \u2022  \u2694${v.warFame}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                    Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                }
+            }
+            Text(
+                if (expanded) "\u25B4" else "\u25BE",
+                Modifier.clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp),
+                fontSize = 18.sp
+            )
+        }
+        if (expanded) MemberDetails(v, hasWar, hasHist, onOpen)
+    }
+}
+
+@Composable
+private fun MemberDetails(v: MemberView, hasWar: Boolean, hasHist: Boolean, onOpen: () -> Unit) {
+    val m = v.m
+    Column(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        InfoRow("Tag", m.tag)
+        InfoRow("Role", roleLabel(m.role))
+        InfoRow("King level", "${m.expLevel}")
+        InfoRow("Arena", m.arena?.name ?: "-")
+        InfoRow("Last seen", lastSeenText(m.lastSeen))
+        InfoRow(
+            "Clan rank",
+            "#${m.clanRank}" + if (m.previousClanRank > 0) " (was #${m.previousClanRank})" else ""
+        )
+        InfoRow("Donated / received (week)", "${m.donations} / ${m.donationsReceived}")
+        val ratio = if (m.donationsReceived > 0) "%.2f".format(m.donations.toDouble() / m.donationsReceived) else "-"
+        InfoRow("Donation ratio", ratio)
+        if (hasHist) InfoRow("Donated (28 days, saved)", "${v.donBasis}")
+        if (hasWar) {
+            InfoRow("War fame (5 weeks)", "${v.warFame}")
+            InfoRow("War decks used", "${v.warDecks}")
+            InfoRow("Active war weeks", "${v.warWeeks} / 5")
+            val avg = if (v.warWeeks > 0) v.warFame / v.warWeeks else 0
+            InfoRow("Avg fame per active week", "$avg")
+        }
+        InfoRow("MVP score", "${v.mvpScore} / 100")
+        TextButton(onClick = onOpen) { Text("Open full profile \u2192") }
+    }
+}
+
+// ================================================================ copy page
+
+private fun copyToClipboard(
+    clipboard: androidx.compose.ui.platform.ClipboardManager,
+    context: android.content.Context,
+    text: String
+) {
+    clipboard.setText(AnnotatedString(text))
+    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+}
+
+private fun LazyListScope.copyItems(vm: MainViewModel, sorted: List<MemberView>) {
+    item { CopyControls(sorted, vm) }
+    item { SortChips(vm) }
+    items(sorted, key = { it.m.tag }) { v -> CopyRow(v, vm.copyAsTsv) }
+    item { Spacer(Modifier.height(16.dp)) }
+}
+
+@Composable
+private fun CopyControls(rows: List<MemberView>, vm: MainViewModel) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Copy member data", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Name, cards donated and cards received. Tap a row to copy just that member.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !vm.copyAsTsv,
+                onClick = { vm.copyAsTsv = false },
+                label = { Text("Plain text") }
+            )
+            FilterChip(
+                selected = vm.copyAsTsv,
+                onClick = { vm.copyAsTsv = true },
+                label = { Text("Spreadsheet (tabs)") }
+            )
+        }
+        Button(
+            onClick = { copyToClipboard(clipboard, context, buildCopyText(rows, vm.copyAsTsv)) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("\uD83D\uDCCB Copy all ${rows.size} members") }
+    }
+}
+
+@Composable
+private fun CopyRow(v: MemberView, tsv: Boolean) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val m = v.m
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable { copyToClipboard(clipboard, context, memberLine(m, tsv)) }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(m.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                "Donated ${m.donations}  \u2022  Received ${m.donationsReceived}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
+        }
+        Text("\uD83D\uDCCB", fontSize = 18.sp)
+    }
+}

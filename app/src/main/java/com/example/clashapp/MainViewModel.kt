@@ -1,0 +1,295 @@
+package com.example.clashapp
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+
+sealed interface Load<out T> {
+    object Idle : Load<Nothing>
+    object Loading : Load<Nothing>
+    data class Success<T>(val data: T) : Load<T>
+    data class Error(val message: String) : Load<Nothing>
+}
+
+fun <T> Load<T>.dataOrNull(): T? = if (this is Load.Success) this.data else null
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val ctx: Context = app.applicationContext
+    private val store = Store(ctx)
+    private val api = Api.service
+
+    // short in-memory cache so switching tabs / re-opening never re-downloads within 2 minutes
+    private val cache = HashMap<String, Pair<Long, Any>>()
+
+    var tab by mutableIntStateOf(0)
+    var playerInput by mutableStateOf("")
+    var clanInput by mutableStateOf("")
+
+    // clan tab UI state
+    var clanPage by mutableIntStateOf(0)       // 0 Overview, 1 War, 2 Analytics, 3 History, 4 Copy
+    var sort by mutableStateOf(SortKey.RANK)
+    var copyAsTsv by mutableStateOf(false)
+    var expandedTag by mutableStateOf<String?>(null)
+    var expandedSnap by mutableStateOf<Long?>(null)
+    var trendTag by mutableStateOf<String?>(null)
+    var trendMetric by mutableIntStateOf(0)
+    var toast by mutableStateOf<String?>(null)
+
+    // persisted state
+    var settings by mutableStateOf(store.loadSettings())
+        private set
+    var stars by mutableStateOf(store.loadStars())
+        private set
+    var defaultClan by mutableStateOf(store.defaultClan)
+        private set
+    var defaultPlayer by mutableStateOf(store.defaultPlayer)
+        private set
+
+    private val _player = MutableStateFlow<Load<Player>>(Load.Idle)
+    val player: StateFlow<Load<Player>> = _player
+
+    private val _clan = MutableStateFlow<Load<Clan>>(Load.Idle)
+    val clan: StateFlow<Load<Clan>> = _clan
+
+    private val _war = MutableStateFlow<Load<WarData>>(Load.Idle)
+    val war: StateFlow<Load<WarData>> = _war
+
+    private val _live = MutableStateFlow<Load<CurrentRace>>(Load.Idle)
+    val live: StateFlow<Load<CurrentRace>> = _live
+
+    private val _history = MutableStateFlow<List<Snapshot>>(emptyList())
+    val history: StateFlow<List<Snapshot>> = _history
+
+    private fun cleanTag(raw: String) =
+        raw.trim().uppercase().removePrefix("#").replace("O", "0")
+
+    // ------------------------------------------------------------ searching
+
+    fun searchPlayer(force: Boolean = false) {
+        val tag = cleanTag(playerInput)
+        if (tag.isEmpty()) { _player.value = Load.Error("Enter a player tag"); return }
+        load(_player, "Player", "p:$tag", force) { api.getPlayer("%23$tag") }
+    }
+
+    fun searchClan(force: Boolean = false) {
+        val tag = cleanTag(clanInput)
+        if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
+        expandedTag = null
+        load(_clan, "Clan", "c:$tag", force) { api.getClan("%23$tag") }
+        loadWar(tag, force)
+        refreshHistory("#$tag")
+        if (clanPage == 1) loadLive(force)
+    }
+
+    /** From a profile / starred list: jump to the clan tab and load that clan. */
+    fun openClan(tag: String) {
+        clanInput = tag
+        clanPage = 0
+        tab = 1
+        searchClan()
+    }
+
+    /** From the clan tab / starred list: jump to the player tab and load that player. */
+    fun openPlayer(tag: String) {
+        playerInput = tag
+        tab = 0
+        searchPlayer()
+    }
+
+    fun loadLive(force: Boolean = false) {
+        val c = _clan.value.dataOrNull() ?: return
+        val tag = c.tag.removePrefix("#")
+        load(_live, "War", "live:$tag", force) { api.getCurrentRace("%23$tag") }
+    }
+
+    private fun loadWar(tag: String, force: Boolean) {
+        _war.value = Load.Loading
+        viewModelScope.launch {
+            _war.value = try {
+                Load.Success(cached("war:$tag", force) {
+                    computeWarData(api.getRaceLog("%23$tag", 5), "#$tag")
+                })
+            } catch (e: HttpException) {
+                Load.Error("War log unavailable (${e.code()}).")
+            } catch (e: Exception) {
+                Load.Error("War log could not be loaded.")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ history
+
+    private fun refreshHistory(clanTag: String) {
+        viewModelScope.launch {
+            _history.value = withContext(Dispatchers.IO) { store.loadSnapshots(clanTag) }
+        }
+    }
+
+    fun saveSnapshotNow() {
+        val c = _clan.value.dataOrNull() ?: return
+        if (settings.saveWar && _war.value == Load.Loading) {
+            toast = "War data is still loading, try again in a moment"
+            return
+        }
+        val w = _war.value.dataOrNull()
+        val s = settings
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                store.addSnapshot(c.tag, makeSnapshot(c, w, s, System.currentTimeMillis()), s)
+                store.loadSnapshots(c.tag)
+            }
+            _history.value = list
+            toast = "Snapshot saved"
+        }
+    }
+
+    fun deleteSnapshot(time: Long) {
+        val c = _clan.value.dataOrNull() ?: return
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                store.deleteSnapshot(c.tag, time)
+                store.loadSnapshots(c.tag)
+            }
+            _history.value = list
+        }
+    }
+
+    fun clearClanHistory() {
+        val c = _clan.value.dataOrNull() ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.clearHistory(c.tag) }
+            _history.value = emptyList()
+            toast = "History cleared"
+        }
+    }
+
+    fun clearAllHistory() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.clearAllHistory() }
+            _history.value = emptyList()
+            toast = "All history cleared"
+        }
+    }
+
+    fun historySizeKb(): Long = store.historySizeBytes() / 1024
+
+    // ------------------------------------------------------------ stars
+
+    fun isStarred(tag: String, isClan: Boolean) =
+        stars.any { it.isClan == isClan && it.tag.equals(tag, ignoreCase = true) }
+
+    fun toggleStar(tag: String, name: String, isClan: Boolean) {
+        stars = if (isStarred(tag, isClan)) {
+            stars.filterNot { it.isClan == isClan && it.tag.equals(tag, ignoreCase = true) }
+        } else {
+            stars + Star(tag, name, isClan)
+        }
+        store.saveStars(stars)
+        fixDefault(isClan)
+    }
+
+    fun removeStar(s: Star) = toggleStar(s.tag, s.name, s.isClan)
+
+    private fun fixDefault(isClan: Boolean) {
+        val list = stars.filter { it.isClan == isClan }
+        val cur = if (isClan) defaultClan else defaultPlayer
+        val next = if (list.any { it.tag.equals(cur, ignoreCase = true) }) cur else list.firstOrNull()?.tag
+        if (isClan) { defaultClan = next; store.defaultClan = next }
+        else { defaultPlayer = next; store.defaultPlayer = next }
+    }
+
+    fun setDefault(s: Star) {
+        if (s.isClan) { defaultClan = s.tag; store.defaultClan = s.tag }
+        else { defaultPlayer = s.tag; store.defaultPlayer = s.tag }
+    }
+
+    fun isDefault(s: Star): Boolean {
+        val d = if (s.isClan) defaultClan else defaultPlayer
+        return d != null && d.equals(s.tag, ignoreCase = true)
+    }
+
+    private fun defaultStar(isClan: Boolean): Star? {
+        val d = if (isClan) defaultClan else defaultPlayer
+        return stars.firstOrNull { it.isClan == isClan && it.tag.equals(d, ignoreCase = true) }
+            ?: stars.firstOrNull { it.isClan == isClan }
+    }
+
+    // ------------------------------------------------------------ settings
+
+    fun updateSettings(s: Settings) {
+        val old = settings
+        settings = s
+        store.saveSettings(s)
+        if (old.bgEnabled != s.bgEnabled || old.bgIntervalHours != s.bgIntervalHours ||
+            old.bgWifiOnly != s.bgWifiOnly
+        ) {
+            Scheduler.sync(ctx, s, replace = true)
+        }
+        if (s.retentionDays < old.retentionDays) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { store.pruneAll(s, System.currentTimeMillis()) }
+                _clan.value.dataOrNull()?.let { refreshHistory(it.tag) }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ plumbing
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> cached(key: String, force: Boolean, call: suspend () -> T): T {
+        val now = System.currentTimeMillis()
+        val hit = cache[key]
+        if (!force && hit != null && now - hit.first < 120_000L) return hit.second as T
+        val v = call()
+        if (cache.size > 24) cache.clear()
+        cache[key] = now to v
+        return v
+    }
+
+    private fun <T : Any> load(
+        target: MutableStateFlow<Load<T>>,
+        what: String,
+        key: String,
+        force: Boolean,
+        call: suspend () -> T
+    ) {
+        target.value = Load.Loading
+        viewModelScope.launch {
+            target.value = try {
+                Load.Success(cached(key, force, call))
+            } catch (e: HttpException) {
+                Load.Error(
+                    when (e.code()) {
+                        404 -> "$what not found. Check the tag."
+                        403 -> "API key rejected (check key / allowed IP)."
+                        429 -> "Too many requests. Try again shortly."
+                        else -> "Server error (${e.code()})"
+                    }
+                )
+            } catch (e: Exception) {
+                Load.Error("Network error. Check your connection.")
+            }
+        }
+    }
+
+    // keep this block last: it uses everything declared above
+    init {
+        Scheduler.sync(ctx, settings, replace = false)
+        val wantClan = settings.startOn == 0
+        val target = defaultStar(wantClan)
+        if (target != null) {
+            if (wantClan) openClan(target.tag) else openPlayer(target.tag)
+        }
+    }
+}
