@@ -27,51 +27,45 @@ fun PlayerTab(vm: MainViewModel) {
     val state by vm.player.collectAsStateWithLifecycle()
     val starred = vm.stars.filter { !it.isClan }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(PlayerHero))
-                .statusBarsPadding()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "PLAYER", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary, letterSpacing = 4.sp
-            )
-            OutlinedTextField(
+    if (state == Load.Idle) {
+        CenteredSearch(
+            title = "Find a player",
+            hint = "Player tag (e.g. #2PP)",
+            value = vm.playerInput,
+            onValue = { vm.playerInput = it },
+            onGo = { vm.searchPlayer(force = true) },
+            starred = starred,
+            colors = PlayerHero,
+            onPick = { vm.openPlayer(it.tag) }
+        )
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            CompactSearch(
+                hint = "Player tag",
                 value = vm.playerInput,
-                onValueChange = { vm.playerInput = it },
-                label = { Text("Player tag (e.g. #2PP)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                onValue = { vm.playerInput = it },
+                onGo = { vm.searchPlayer(force = true) },
+                starred = starred,
+                colors = PlayerHero,
+                onPick = { vm.openPlayer(it.tag) }
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Button(onClick = { vm.searchPlayer(force = true) }, modifier = Modifier.weight(1f)) {
-                    Text("Find player")
+                when (val s = state) {
+                    Load.Idle -> {}
+                    Load.Loading -> Box(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator() }
+                    is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
+                    is Load.Success -> PlayerContent(s.data, vm)
                 }
-                StarDropdown(starred) { vm.openPlayer(it.tag) }
-            }
-        }
-
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when (val s = state) {
-                Load.Idle -> Text(
-                    "Search a player tag to see their profile.",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                )
-                Load.Loading -> Box(
-                    Modifier.fillMaxWidth().padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator() }
-                is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
-                is Load.Success -> PlayerContent(s.data, vm)
             }
         }
     }
@@ -89,9 +83,6 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
             .background(Brush.verticalGradient(listOf(Color(0xFF1E40AF), MaterialTheme.colorScheme.surface)))
             .padding(18.dp)
     ) {
-        Box(Modifier.align(Alignment.TopEnd)) {
-            StarToggle(vm.isStarred(p.tag, false)) { vm.toggleStar(p.tag, p.name, false) }
-        }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier
@@ -128,6 +119,17 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
             )
             Spacer(Modifier.height(4.dp))
             Text("Best ${p.bestTrophies}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+        }
+    }
+
+    // ---------- actions ----------
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StarButton(vm.isStarred(p.tag, false), Modifier.weight(1f)) {
+            vm.toggleStar(p.tag, p.name, false)
+        }
+        ActionButton("\uD83D\uDD04 Refresh", Modifier.weight(1f)) {
+            vm.playerInput = p.tag
+            vm.searchPlayer(force = true)
         }
     }
 

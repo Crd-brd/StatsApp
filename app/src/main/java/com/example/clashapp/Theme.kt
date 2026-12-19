@@ -45,3 +45,9 @@ val SettingsScheme = darkColorScheme(
     onSecondaryContainer = Color(0xFF2DD4BF),
     error = Color(0xFFFF6B6B)
 )
+
+// Brand colors (logo / splash)
+val Cardboard = Color(0xFFC99A5B)
+val CardboardDark = Color(0xFF5A3716)
+val CardboardTape = Color(0xFFE8D3A8)
+val SplashBg = Color(0xFF17110C)

@@ -69,17 +69,8 @@ private fun SaveOptions(vm: MainViewModel) {
             vm.updateSettings(s.copy(saveClanStats = it))
         }
         Spacer(Modifier.height(4.dp))
-        Muted("Keep history for")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf(30, 60, 90, 180, 365)) { d ->
-                FilterChip(
-                    selected = s.retentionDays == d,
-                    onClick = { vm.updateSettings(s.copy(retentionDays = d)) },
-                    label = { Text("$d days") }
-                )
-            }
-        }
-        Muted("Applies to every snapshot saved from now on (manual and background).", 11)
+        RetentionChips(vm)
+        Muted("Forever keeps the last 7 days in full detail and older data as one snapshot per day, so it stays small.", 11)
     }
 }
 
@@ -201,5 +192,21 @@ private fun ClearHistory(vm: MainViewModel) {
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
         )
+    }
+}
+
+/** Retention picker used on the History page and in Settings. 0 = keep forever. */
+@Composable
+internal fun RetentionChips(vm: MainViewModel) {
+    val s = vm.settings
+    Muted("Keep history for")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(listOf(30, 90, 180, 365, 0)) { d ->
+            FilterChip(
+                selected = s.retentionDays == d,
+                onClick = { vm.updateSettings(s.copy(retentionDays = d)) },
+                label = { Text(if (d == 0) "Forever" else "$d days") }
+            )
+        }
     }
 }

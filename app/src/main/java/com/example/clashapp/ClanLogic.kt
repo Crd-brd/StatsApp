@@ -26,10 +26,13 @@ data class WeekSummary(
     val decksUsed: Int
 )
 
+data class WeekCell(val fame: Int, val decks: Int)
+
 data class WarData(
-    val stats: Map<String, WarStats>,
-    val weeksCounted: Int,
-    val weeks: List<WeekSummary>      // newest first
+    val stats: Map<String, WarStats>,                 // last 5 wars (used for MVP and copy)
+    val weeksCounted: Int,                            // wars counted in stats (max 5)
+    val weeks: List<WeekSummary>,                     // up to 10 wars, newest first
+    val memberWeeks: Map<String, List<WeekCell?>>     // per player, aligned with weeks (null = did not play)
 )
 
 data class DonationTotals(
@@ -59,18 +62,23 @@ fun computeWarData(log: RaceLog, clanTag: String): WarData {
     val fame = HashMap<String, Int>()
     val decks = HashMap<String, Int>()
     val weeks = HashMap<String, Int>()
+    val cells = HashMap<String, Array<WeekCell?>>()
     val summaries = ArrayList<WeekSummary>()
 
-    for (week in log.items.orEmpty().take(5)) {
+    for (week in log.items.orEmpty().take(10)) {
         val standing = week.standings.orEmpty()
             .firstOrNull { it.clan?.tag.equals(clanTag, ignoreCase = true) } ?: continue
         val clan = standing.clan
+        val idx = summaries.size                       // 0 = newest counted war
         val active = clan?.participants.orEmpty().filter { it.decksUsed > 0 || it.fame > 0 }
         for (p in active) {
             val t = p.tag ?: continue
-            fame[t] = (fame[t] ?: 0) + p.fame
-            decks[t] = (decks[t] ?: 0) + p.decksUsed
-            weeks[t] = (weeks[t] ?: 0) + 1
+            cells.getOrPut(t) { arrayOfNulls<WeekCell>(10) }[idx] = WeekCell(p.fame, p.decksUsed)
+            if (idx < 5) {                             // MVP / copy use the newest 5 wars only
+                fame[t] = (fame[t] ?: 0) + p.fame
+                decks[t] = (decks[t] ?: 0) + p.decksUsed
+                weeks[t] = (weeks[t] ?: 0) + 1
+            }
         }
         summaries.add(
             WeekSummary(
@@ -84,10 +92,20 @@ fun computeWarData(log: RaceLog, clanTag: String): WarData {
             )
         )
     }
+    val n = summaries.size
     val stats = fame.keys.associateWith { t ->
         WarStats(fame[t] ?: 0, decks[t] ?: 0, weeks[t] ?: 0)
     }
-    return WarData(stats, summaries.size, summaries)
+    val memberWeeks = cells.mapValues { e -> e.value.take(n) }
+    return WarData(stats, minOf(5, n), summaries, memberWeeks)
+}
+
+/** Rebuilds the 5-war totals from a saved snapshot, so frequent background saves can skip the war request. */
+fun warFromSnapshot(snap: Snapshot): WarData? {
+    val members = snap.members.orEmpty().filter { it.warFame != null }
+    if (members.isEmpty()) return null
+    val stats = members.associate { it.tag to WarStats(it.warFame ?: 0, it.warDecks ?: 0, 0) }
+    return WarData(stats, snap.weeksCounted ?: 0, emptyList(), emptyMap())
 }
 
 // ------------------------------------------------------------------ members / MVP
@@ -163,13 +181,22 @@ fun metricFor(v: MemberView, key: SortKey): Pair<String, String> = when (key) {
 
 private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
 
-fun memberLine(m: ClanMember, tsv: Boolean): String =
-    if (tsv) "${clean(m.name)}\t${m.donations}\t${m.donationsReceived}"
-    else "${m.name} - donated ${m.donations}, received ${m.donationsReceived}"
+fun memberLine(v: MemberView, tsv: Boolean, withWar: Boolean): String {
+    val m = v.m
+    return if (tsv) {
+        val base = "${clean(m.name)}\t${m.donations}\t${m.donationsReceived}"
+        if (withWar) base + "\t${v.warFame}\t${v.warDecks}\t${v.warWeeks}" else base
+    } else {
+        val base = "${m.name} - donated ${m.donations}, received ${m.donationsReceived}"
+        if (withWar) "$base, war fame ${v.warFame} (${v.warDecks} decks, ${v.warWeeks} active weeks)" else base
+    }
+}
 
-fun buildCopyText(rows: List<MemberView>, tsv: Boolean): String {
-    val header = if (tsv) "Name\tDonated\tReceived\n" else ""
-    return header + rows.joinToString("\n") { memberLine(it.m, tsv) }
+fun buildCopyText(rows: List<MemberView>, tsv: Boolean, withWar: Boolean): String {
+    val header = if (tsv) {
+        "Name\tDonated\tReceived" + (if (withWar) "\tWar fame\tWar decks\tActive weeks" else "") + "\n"
+    } else ""
+    return header + rows.joinToString("\n") { memberLine(it, tsv, withWar) }
 }
 
 fun roleLabel(role: String?) = when (role) {

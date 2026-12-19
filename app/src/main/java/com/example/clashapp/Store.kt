@@ -6,15 +6,15 @@ import com.google.gson.reflect.TypeToken
 import java.io.File
 
 data class Settings(
-    val startOn: Int = 0,               // 0 = starred clan, 1 = starred player
+    val startOn: Int = 0,                 // 0 = starred clan, 1 = starred player
     val bgEnabled: Boolean = false,
-    val bgIntervalHours: Int = 12,
+    val bgIntervalMinutes: Int = 720,     // 30 min ... 24 h
     val bgWifiOnly: Boolean = true,
     val saveTrophies: Boolean = true,
     val saveDonations: Boolean = true,
     val saveWar: Boolean = true,
     val saveClanStats: Boolean = true,
-    val retentionDays: Int = 90
+    val retentionDays: Int = 90           // 0 = keep forever
 )
 
 data class Star(val tag: String, val name: String, val isClan: Boolean)
@@ -51,7 +51,7 @@ class Store(context: Context) {
         return Settings(
             startOn = prefs.getInt("startOn", d.startOn),
             bgEnabled = prefs.getBoolean("bgEnabled", d.bgEnabled),
-            bgIntervalHours = prefs.getInt("bgIntervalHours", d.bgIntervalHours),
+            bgIntervalMinutes = prefs.getInt("bgIntervalMinutes", d.bgIntervalMinutes),
             bgWifiOnly = prefs.getBoolean("bgWifiOnly", d.bgWifiOnly),
             saveTrophies = prefs.getBoolean("saveTrophies", d.saveTrophies),
             saveDonations = prefs.getBoolean("saveDonations", d.saveDonations),
@@ -65,7 +65,7 @@ class Store(context: Context) {
         prefs.edit()
             .putInt("startOn", s.startOn)
             .putBoolean("bgEnabled", s.bgEnabled)
-            .putInt("bgIntervalHours", s.bgIntervalHours)
+            .putInt("bgIntervalMinutes", s.bgIntervalMinutes)
             .putBoolean("bgWifiOnly", s.bgWifiOnly)
             .putBoolean("saveTrophies", s.saveTrophies)
             .putBoolean("saveDonations", s.saveDonations)
@@ -98,68 +98,134 @@ class Store(context: Context) {
         get() = prefs.getString("defaultPlayer", null)
         set(v) { prefs.edit().putString("defaultPlayer", v).apply() }
 
-    // ---------------- history (one small JSON file per clan) ----------------
-    private fun fileFor(clanTag: String): File {
-        val clean = clanTag.uppercase().replace(Regex("[^A-Z0-9]"), "")
-        return File(dir, "$clean.json")
+    // ---------------- history ----------------
+    // One file per clan, one JSON snapshot per line (.jsonl). Saving = appending a line, so
+    // frequent background snapshots never rewrite the whole file. Once a day (or when the file
+    // gets big) the file is compacted: last 7 days stay at full resolution, older data is
+    // thinned to one snapshot per day, so "keep forever" stays small.
+
+    private fun cleanName(tag: String) = tag.uppercase().replace(Regex("[^A-Z0-9]"), "")
+    private fun fileFor(clanTag: String) = File(dir, cleanName(clanTag) + ".jsonl")
+    private fun legacyFor(clanTag: String) = File(dir, cleanName(clanTag) + ".json")
+
+    private fun parseLine(line: String): Snapshot? {
+        if (line.isBlank()) return null
+        return try {
+            gson.fromJson(line, Snapshot::class.java)
+        } catch (e: Exception) {
+            null
+        }
     }
 
-    private fun readFile(f: File): List<Snapshot> {
+    private fun readAll(f: File): List<Snapshot> {
         if (!f.exists()) return emptyList()
         return try {
-            val type = object : TypeToken<List<Snapshot>>() {}.type
-            gson.fromJson<List<Snapshot>>(f.readText(), type) ?: emptyList()
+            f.useLines { seq -> seq.mapNotNull { parseLine(it) }.toList() }
         } catch (e: Exception) {
             emptyList()
         }
     }
 
-    private fun writeFile(f: File, list: List<Snapshot>) {
+    private fun writeAll(f: File, list: List<Snapshot>) {
         if (list.isEmpty()) { f.delete(); return }
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(gson.toJson(list))
+        tmp.writeText(list.joinToString("") { gson.toJson(it) + "\n" })
         if (!tmp.renameTo(f)) {
             f.delete()
             tmp.renameTo(f)
         }
     }
 
+    /** Converts the older single-array .json file (previous version) to the .jsonl format. */
+    private fun migrateLegacy(clanTag: String) {
+        val legacy = legacyFor(clanTag)
+        if (!legacy.exists()) return
+        try {
+            val type = object : TypeToken<List<Snapshot>>() {}.type
+            val old = gson.fromJson<List<Snapshot>>(legacy.readText(), type).orEmpty()
+            if (old.isNotEmpty()) {
+                fileFor(clanTag).appendText(old.joinToString("") { gson.toJson(it) + "\n" })
+            }
+        } catch (e: Exception) {
+            // ignore unreadable legacy data
+        }
+        legacy.delete()
+    }
+
+    private fun compact(list: List<Snapshot>, s: Settings, now: Long): List<Snapshot> {
+        val dayMs = 86_400_000L
+        val cutoff = if (s.retentionDays > 0) now - s.retentionDays * dayMs else Long.MIN_VALUE
+        val recentFrom = now - 7 * dayMs
+        val sorted = list.filter { it.time >= cutoff }.sortedBy { it.time }
+        val recent = sorted.filter { it.time >= recentFrom }
+        val older = sorted.filter { it.time < recentFrom }
+            .groupBy { it.time / dayMs }
+            .map { entry -> entry.value.last() }
+        return (older + recent).takeLast(MAX_SNAPSHOTS)
+    }
+
+    private fun maybeCompact(f: File, s: Settings, now: Long, force: Boolean) {
+        val key = "compact_" + f.name
+        val last = prefs.getLong(key, 0L)
+        if (!force && now - last < 86_400_000L && f.length() < 1_500_000L) return
+        writeAll(f, compact(readAll(f), s, now))
+        prefs.edit().putLong(key, now).apply()
+    }
+
     fun loadSnapshots(clanTag: String): List<Snapshot> =
-        synchronized(LOCK) { readFile(fileFor(clanTag)).sortedBy { it.time } }
+        synchronized(LOCK) {
+            migrateLegacy(clanTag)
+            readAll(fileFor(clanTag)).sortedBy { it.time }
+        }
+
+    /** Newest snapshot only (cheap: streams the file, parses one line). */
+    fun lastSnapshot(clanTag: String): Snapshot? =
+        synchronized(LOCK) {
+            migrateLegacy(clanTag)
+            val f = fileFor(clanTag)
+            if (!f.exists()) {
+                null
+            } else {
+                try {
+                    f.useLines { seq -> seq.lastOrNull { it.isNotBlank() } }?.let { parseLine(it) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
 
     fun addSnapshot(clanTag: String, snap: Snapshot, s: Settings) {
         synchronized(LOCK) {
+            migrateLegacy(clanTag)
             val f = fileFor(clanTag)
-            val cutoff = snap.time - s.retentionDays * 86_400_000L
-            val list = (readFile(f) + snap)
-                .filter { it.time >= cutoff }
-                .sortedBy { it.time }
-                .takeLast(MAX_SNAPSHOTS)
-            writeFile(f, list)
+            f.appendText(gson.toJson(snap) + "\n")
+            maybeCompact(f, s, snap.time, force = false)
         }
     }
 
     fun deleteSnapshot(clanTag: String, time: Long) {
         synchronized(LOCK) {
             val f = fileFor(clanTag)
-            writeFile(f, readFile(f).filter { it.time != time })
+            writeAll(f, readAll(f).filter { it.time != time })
         }
     }
 
     fun clearHistory(clanTag: String) {
-        synchronized(LOCK) { fileFor(clanTag).delete() }
+        synchronized(LOCK) {
+            fileFor(clanTag).delete()
+            legacyFor(clanTag).delete()
+        }
     }
 
     fun clearAllHistory() {
         synchronized(LOCK) { dir.listFiles()?.forEach { it.delete() } }
     }
 
-    /** Drops snapshots older than the retention setting in every clan file. */
+    /** Applies the current retention setting to every clan file. */
     fun pruneAll(s: Settings, now: Long) {
         synchronized(LOCK) {
-            val cutoff = now - s.retentionDays * 86_400_000L
             dir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".json")) writeFile(f, readFile(f).filter { it.time >= cutoff })
+                if (f.name.endsWith(".jsonl")) maybeCompact(f, s, now, force = true)
             }
         }
     }
@@ -168,6 +234,6 @@ class Store(context: Context) {
 
     private companion object {
         val LOCK = Any()
-        const val MAX_SNAPSHOTS = 400
+        const val MAX_SNAPSHOTS = 6000
     }
 }

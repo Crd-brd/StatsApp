@@ -49,38 +49,59 @@ fun ClanTab(vm: MainViewModel) {
         if (clan != null && vm.clanPage == 1) vm.loadLive()
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item { SearchHeader(vm) }
+    val starredClans = vm.stars.filter { it.isClan }
 
-        when (val s = clanState) {
-            Load.Idle -> item {
-                Text(
-                    "Search a clan tag, or tap the clan on a player profile.",
-                    Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                )
-            }
-            Load.Loading -> item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-            is Load.Error -> item {
-                Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            }
-            is Load.Success -> {
-                val c = s.data
-                item { ClanHeader(c, vm) }
-                item { ClanStats(c) }
-                item { PageTabs(vm) }
-                when (vm.clanPage) {
-                    0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
-                    1 -> warItems(liveState, war, c.tag) { vm.loadLive(force = true) }
-                    2 -> {
-                        if (analytics != null) analyticsItems(c, war, analytics, hist)
+    if (clanState == Load.Idle) {
+        CenteredSearch(
+            title = "Find a clan",
+            hint = "Clan tag (e.g. #L2Y2L2PC)",
+            value = vm.clanInput,
+            onValue = { vm.clanInput = it },
+            onGo = { vm.searchClan(force = true) },
+            starred = starredClans,
+            colors = ClanHero,
+            onPick = { vm.openClan(it.tag) }
+        )
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            CompactSearch(
+                hint = "Clan tag",
+                value = vm.clanInput,
+                onValue = { vm.clanInput = it },
+                onGo = { vm.searchClan(force = true) },
+                starred = starredClans,
+                colors = ClanHero,
+                onPick = { vm.openClan(it.tag) }
+            )
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                when (val s = clanState) {
+                    Load.Idle -> {}
+                    Load.Loading -> item {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
                     }
-                    3 -> historyItems(vm, c, hist)
-                    else -> copyItems(vm, sorted)
+                    is Load.Error -> item {
+                        Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                    }
+                    is Load.Success -> {
+                        val c = s.data
+                        item { ClanHeader(c, vm) }
+                        item { ClanStats(c) }
+                        item { PageTabs(vm) }
+                        when (vm.clanPage) {
+                            0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
+                            1 -> warItems(liveState, war, c.tag) {
+                                vm.clanInput = c.tag
+                                vm.loadLive(force = true)
+                            }
+                            2 -> {
+                                if (analytics != null) analyticsItems(vm, c, war, analytics, hist)
+                            }
+                            3 -> historyItems(vm, c, hist)
+                            else -> copyItems(vm, sorted, war != null)
+                        }
+                    }
                 }
             }
         }
@@ -88,37 +109,6 @@ fun ClanTab(vm: MainViewModel) {
 }
 
 // ================================================================ header
-
-@Composable
-private fun SearchHeader(vm: MainViewModel) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(ClanHero))
-            .statusBarsPadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            "CLAN", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.secondary, letterSpacing = 4.sp
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = vm.clanInput,
-                onValueChange = { vm.clanInput = it },
-                label = { Text("Clan tag (e.g. #L2Y2L2PC)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            Button(onClick = { vm.searchClan(force = true) }) { Text("Go") }
-        }
-        StarDropdown(vm.stars.filter { it.isClan }) { vm.openClan(it.tag) }
-    }
-}
 
 @Composable
 private fun ClanHeader(c: Clan, vm: MainViewModel) {
@@ -150,10 +140,20 @@ private fun ClanHeader(c: Clan, vm: MainViewModel) {
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
             )
         }
-        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            StarToggle(vm.isStarred(c.tag, true)) { vm.toggleStar(c.tag, c.name, true) }
-            TextButton(onClick = { vm.searchClan(force = true) }) { Text("\uD83D\uDD04 Refresh") }
-            TextButton(onClick = { vm.saveSnapshotNow() }) { Text("\uD83D\uDCBE Save") }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StarButton(vm.isStarred(c.tag, true), Modifier.weight(1f)) {
+                vm.toggleStar(c.tag, c.name, true)
+            }
+            ActionButton("\uD83D\uDD04 Refresh", Modifier.weight(1f)) {
+                vm.clanInput = c.tag
+                vm.searchClan(force = true)
+            }
+            ActionButton("\uD83D\uDCBE Save", Modifier.weight(1f), primary = true) {
+                vm.saveSnapshotNow()
+            }
         }
     }
 }
@@ -460,22 +460,27 @@ private fun copyToClipboard(
     Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
 }
 
-private fun LazyListScope.copyItems(vm: MainViewModel, sorted: List<MemberView>) {
-    item { CopyControls(sorted, vm) }
+private fun LazyListScope.copyItems(vm: MainViewModel, sorted: List<MemberView>, hasWar: Boolean) {
+    item { CopyControls(sorted, vm, hasWar) }
     item { SortChips(vm) }
-    items(sorted, key = { it.m.tag }) { v -> CopyRow(v, vm.copyAsTsv) }
+    items(sorted, key = { it.m.tag }) { v ->
+        CopyRow(v, vm.selectedTags.contains(v.m.tag), hasWar) { vm.toggleSelected(v.m.tag) }
+    }
     item { Spacer(Modifier.height(16.dp)) }
 }
 
 @Composable
-private fun CopyControls(rows: List<MemberView>, vm: MainViewModel) {
+private fun CopyControls(rows: List<MemberView>, vm: MainViewModel, hasWar: Boolean) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val withWar = vm.copyIncludeWar && hasWar
+    val selected = rows.filter { it.m.tag in vm.selectedTags }
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Copy member data", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Name, cards donated and cards received. Tap a row to copy just that member.",
+            "Tick the players you want, then copy. Name, cards donated and cards received" +
+                if (hasWar) ", plus war data if you switch it on." else ".",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
         )
@@ -491,34 +496,59 @@ private fun CopyControls(rows: List<MemberView>, vm: MainViewModel) {
                 label = { Text("Spreadsheet (tabs)") }
             )
         }
-        Button(
-            onClick = { copyToClipboard(clipboard, context, buildCopyText(rows, vm.copyAsTsv)) },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("\uD83D\uDCCB Copy all ${rows.size} members") }
+        SwitchRow(
+            title = "Include war data",
+            desc = if (hasWar) "War fame, decks used and active weeks (last 5 wars)" else "War log not available for this clan",
+            checked = withWar,
+            enabled = hasWar
+        ) { vm.copyIncludeWar = it }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { vm.selectAll(rows.map { it.m.tag }) },
+                modifier = Modifier.weight(1f)
+            ) { Text("Select all") }
+            OutlinedButton(
+                onClick = { vm.clearSelection() },
+                modifier = Modifier.weight(1f)
+            ) { Text("Clear") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { copyToClipboard(clipboard, context, buildCopyText(selected, vm.copyAsTsv, withWar)) },
+                enabled = selected.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp)
+            ) { Text("\uD83D\uDCCB Copy selected (${selected.size})", maxLines = 1) }
+            FilledTonalButton(
+                onClick = { copyToClipboard(clipboard, context, buildCopyText(rows, vm.copyAsTsv, withWar)) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp)
+            ) { Text("Copy all (${rows.size})", maxLines = 1) }
+        }
     }
 }
 
 @Composable
-private fun CopyRow(v: MemberView, tsv: Boolean) {
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
+private fun CopyRow(v: MemberView, checked: Boolean, hasWar: Boolean, onToggle: () -> Unit) {
     val m = v.m
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable { copyToClipboard(clipboard, context, memberLine(m, tsv)) }
-            .padding(12.dp),
+            .clickable(onClick = onToggle)
+            .padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(m.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
-                "Donated ${m.donations}  \u2022  Received ${m.donationsReceived}",
+                "Donated ${m.donations}  \u2022  Received ${m.donationsReceived}" +
+                    if (hasWar) "  \u2022  \u2694${v.warFame} (${v.warDecks} decks)" else "",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
         }
-        Text("\uD83D\uDCCB", fontSize = 18.sp)
     }
 }

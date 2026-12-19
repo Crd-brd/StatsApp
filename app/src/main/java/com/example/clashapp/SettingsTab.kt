@@ -1,6 +1,8 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -88,14 +90,22 @@ fun SettingsTab(vm: MainViewModel) {
             ) { vm.updateSettings(s.copy(bgEnabled = it)) }
             if (s.bgEnabled) {
                 Muted("How often")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(6, 12, 24).forEach { h ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(
+                        listOf(
+                            30 to "30 min", 60 to "1 hour", 180 to "3 hours",
+                            360 to "6 hours", 720 to "12 hours", 1440 to "24 hours"
+                        )
+                    ) { (minutes, label) ->
                         FilterChip(
-                            selected = s.bgIntervalHours == h,
-                            onClick = { vm.updateSettings(s.copy(bgIntervalHours = h)) },
-                            label = { Text("Every ${h}h") }
+                            selected = s.bgIntervalMinutes == minutes,
+                            onClick = { vm.updateSettings(s.copy(bgIntervalMinutes = minutes)) },
+                            label = { Text(label) }
                         )
                     }
+                }
+                if (s.bgIntervalMinutes <= 60) {
+                    Muted("Short intervals use more battery and data. Android may still delay runs when the phone is idle.", 11)
                 }
                 SwitchRow("Wi-Fi only", "Skips mobile data", s.bgWifiOnly) {
                     vm.updateSettings(s.copy(bgWifiOnly = it))
@@ -112,6 +122,7 @@ fun SettingsTab(vm: MainViewModel) {
         Panel {
             PanelTitle("Saved data")
             Muted("History uses ${vm.historySizeKb()} KB on this phone.")
+            RetentionChips(vm)
             OutlinedButton(onClick = { confirmClear = true }) { Text("Delete all history") }
         }
 
@@ -126,6 +137,13 @@ fun SettingsTab(vm: MainViewModel) {
                     "\u2022 History is capped by the retention period you choose.",
                 12
             )
+        }
+        Panel {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Logo(markSize = 56.dp)
+                Spacer(Modifier.height(6.dp))
+                Muted("Made with Claude Code by cardboard", 11)
+            }
         }
         Spacer(Modifier.height(8.dp))
     }

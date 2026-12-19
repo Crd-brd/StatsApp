@@ -1,6 +1,8 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -8,7 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,13 +54,19 @@ fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    title: String,
+    desc: String?,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             if (desc != null) Muted(desc, 11)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 
@@ -124,12 +135,15 @@ fun HBar(label: String, value: Int, max: Int) {
 
 /** Dropdown listing starred ids. Renders nothing when the list is empty. */
 @Composable
-fun StarDropdown(items: List<Star>, onPick: (Star) -> Unit) {
+fun StarDropdown(items: List<Star>, compact: Boolean = false, onPick: (Star) -> Unit) {
     if (items.isNotEmpty()) {
         var open by remember { mutableStateOf(false) }
         Box {
-            OutlinedButton(onClick = { open = true }) {
-                Text("\u2B50 Starred (${items.size}) \u25BE")
+            OutlinedButton(
+                onClick = { open = true },
+                contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 16.dp)
+            ) {
+                Text(if (compact) "\u2B50 ${items.size} \u25BE" else "\u2B50 Starred (${items.size}) \u25BE")
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 items.forEach { s ->
@@ -146,13 +160,108 @@ fun StarDropdown(items: List<Star>, onPick: (Star) -> Unit) {
     }
 }
 
+/** Standout star button: filled when starred, outlined when not. */
 @Composable
-fun StarToggle(starred: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Text(
-            if (starred) "\u2605 Starred" else "\u2606 Star",
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
+fun StarButton(starred: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val pad = PaddingValues(horizontal = 8.dp)
+    if (starred) {
+        Button(onClick = onClick, modifier = modifier, contentPadding = pad) {
+            Text("\u2605 Starred", maxLines = 1, fontWeight = FontWeight.Bold)
+        }
+    } else {
+        OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = pad) {
+            Text("\u2606 Star", maxLines = 1, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun ActionButton(text: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
+    val pad = PaddingValues(horizontal = 8.dp)
+    if (primary) {
+        Button(onClick = onClick, modifier = modifier, contentPadding = pad) {
+            Text(text, maxLines = 1, fontWeight = FontWeight.Bold)
+        }
+    } else {
+        FilledTonalButton(onClick = onClick, modifier = modifier, contentPadding = pad) {
+            Text(text, maxLines = 1, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Big, centered search shown before the first search. */
+@Composable
+fun CenteredSearch(
+    title: String,
+    hint: String,
+    value: String,
+    onValue: (String) -> Unit,
+    onGo: () -> Unit,
+    starred: List<Star>,
+    colors: List<Color>,
+    onPick: (Star) -> Unit
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(colors))
+            .statusBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            LogoMark(64.dp)
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValue,
+                label = { Text(hint) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onGo() }),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = onGo, modifier = Modifier.fillMaxWidth()) { Text("Search") }
+            StarDropdown(starred, onPick = onPick)
+        }
+    }
+}
+
+/** Small search bar pinned to the top once results are showing. */
+@Composable
+fun CompactSearch(
+    hint: String,
+    value: String,
+    onValue: (String) -> Unit,
+    onGo: () -> Unit,
+    starred: List<Star>,
+    colors: List<Color>,
+    onPick: (Star) -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(colors))
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValue,
+            placeholder = { Text(hint, fontSize = 13.sp) },
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 14.sp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onGo() }),
+            modifier = Modifier.weight(1f)
         )
+        Button(onClick = onGo, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Go") }
+        StarDropdown(starred, compact = true, onPick = onPick)
     }
 }

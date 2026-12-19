@@ -26,15 +26,21 @@ class SnapshotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         for (c in clans) {
             try {
                 val tag = c.tag.removePrefix("#")
+                val now = System.currentTimeMillis()
                 val clan = api.getClan("%23$tag")
-                val war = if (s.saveWar) {
-                    try {
+
+                var war: WarData? = null
+                if (s.saveWar) {
+                    // war results change slowly: reuse the last snapshot's war numbers if it is < 3 h old
+                    val prev = store.lastSnapshot(clan.tag)
+                    val reused = if (prev != null && now - prev.time < 3L * 3_600_000L) warFromSnapshot(prev) else null
+                    war = reused ?: try {
                         computeWarData(api.getRaceLog("%23$tag", 5), "#$tag")
                     } catch (e: Exception) {
                         null
                     }
-                } else null
-                store.addSnapshot(clan.tag, makeSnapshot(clan, war, s, System.currentTimeMillis()), s)
+                }
+                store.addSnapshot(clan.tag, makeSnapshot(clan, war, s, now), s)
             } catch (e: Exception) {
                 failed = true
             }
@@ -57,7 +63,9 @@ object Scheduler {
             .setRequiredNetworkType(if (s.bgWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .setRequiresBatteryNotLow(true)
             .build()
-        val req = PeriodicWorkRequestBuilder<SnapshotWorker>(s.bgIntervalHours.toLong(), TimeUnit.HOURS)
+        // WorkManager's minimum period is 15 minutes; the app offers 30 minutes and up
+        val minutes = s.bgIntervalMinutes.coerceAtLeast(15).toLong()
+        val req = PeriodicWorkRequestBuilder<SnapshotWorker>(minutes, TimeUnit.MINUTES)
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
             .build()

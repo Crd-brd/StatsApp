@@ -1,16 +1,22 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -178,12 +184,14 @@ private fun medal(rank: Int) = when (rank) {
 // ================================================================ ANALYTICS PAGE
 
 internal fun LazyListScope.analyticsItems(
+    vm: MainViewModel,
     clan: Clan,
     war: WarData?,
     a: Analytics,
     hist: List<Snapshot>
 ) {
     item { Column(Modifier.padding(16.dp)) { WarAnalytics(clan, war) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { WarHistoryTable(vm, clan, war) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DonationAnalytics(a) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { ActivityAnalytics(a) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { TrophyAnalytics(a) } }
@@ -294,3 +302,114 @@ private fun HistoryTrends(hist: List<Snapshot>) {
 }
 
 private fun signed(n: Int) = (if (n >= 0) "+" else "") + n
+
+// ---------------------------------------------------------------- all players: war history table
+
+private val NAME_W = 108.dp
+private val CELL_W = 46.dp
+private val ROW_H = 32.dp
+
+private data class TableRow(val name: String, val values: List<Int?>, val total: Int)
+
+@Composable
+private fun WarHistoryTable(vm: MainViewModel, clan: Clan, war: WarData?) {
+    val open = vm.warTableOpen
+    val n = war?.weeks?.size ?: 0
+    Panel {
+        Row(
+            Modifier.fillMaxWidth().clickable { vm.warTableOpen = !vm.warTableOpen },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                PanelTitle("All players: war history")
+                Muted(
+                    if (n > 0) "Last $n wars  \u2022  tap to ${if (open) "hide" else "show"}"
+                    else "Not available for this clan",
+                    11
+                )
+            }
+            Text(if (open) "\u25B4" else "\u25BE", fontSize = 22.sp)
+        }
+        if (open && war != null && n > 0) WarTable(vm, clan, war)
+    }
+}
+
+@Composable
+private fun WarTable(vm: MainViewModel, clan: Clan, war: WarData) {
+    val metric = vm.warTableMetric
+    val weeks = war.weeks                                   // newest first
+    val rows = remember(clan, war, metric) {
+        clan.memberList.orEmpty().map { m ->
+            val cells = war.memberWeeks[m.tag].orEmpty()
+            val values: List<Int?> = weeks.indices.map { i ->
+                cells.getOrNull(i)?.let { c -> if (metric == 0) c.fame else c.decks }
+            }
+            TableRow(m.name, values, values.sumOf { it ?: 0 })
+        }.sortedByDescending { it.total }
+    }
+    val maxCell = remember(rows) {
+        (rows.maxOfOrNull { r -> r.values.maxOfOrNull { it ?: 0 } ?: 0 } ?: 1).coerceAtLeast(1)
+    }
+    val maxTotal = remember(rows) { (rows.maxOfOrNull { it.total } ?: 1).coerceAtLeast(1) }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = metric == 0, onClick = { vm.warTableMetric = 0 }, label = { Text("War fame") })
+        FilterChip(selected = metric == 1, onClick = { vm.warTableMetric = 1 }, label = { Text("Decks used") })
+    }
+
+    // names stay fixed on the left, the weeks scroll sideways, so it fits narrow phones
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.width(NAME_W)) {
+            HeaderCell("Player", NAME_W, left = true)
+            rows.forEach { r -> NameCell(r.name) }
+        }
+        Column(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            Row {
+                HeaderCell("\u03A3", CELL_W)
+                weeks.forEach { w -> HeaderCell("W${w.section + 1}", CELL_W) }
+            }
+            rows.forEach { r ->
+                Row {
+                    ValueCell(r.total, maxTotal, bold = true)
+                    r.values.forEach { v -> ValueCell(v, maxCell) }
+                }
+            }
+        }
+    }
+    Muted("\u03A3 = total.  \u2013 = did not play that week.  Newest war first; scroll sideways for older wars. Current members only.", 11)
+}
+
+@Composable
+private fun HeaderCell(text: String, width: Dp, left: Boolean = false) {
+    Box(
+        Modifier.width(width).height(ROW_H),
+        contentAlignment = if (left) Alignment.CenterStart else Alignment.Center
+    ) {
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun NameCell(name: String) {
+    Box(Modifier.width(NAME_W).height(ROW_H), contentAlignment = Alignment.CenterStart) {
+        Text(name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ValueCell(v: Int?, max: Int, bold: Boolean = false) {
+    val bg = if (v == null || v == 0) {
+        Color.Transparent
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f + 0.40f * (v.toFloat() / max))
+    }
+    Box(Modifier.width(CELL_W).height(ROW_H).background(bg), contentAlignment = Alignment.Center) {
+        Text(
+            if (v == null) "\u2013" else "$v",
+            fontSize = 11.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (v == null) 0.4f else 1f)
+        )
+    }
+}

@@ -46,6 +46,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var trendMetric by mutableIntStateOf(0)
     var toast by mutableStateOf<String?>(null)
 
+    // copy page
+    var selectedTags by mutableStateOf<Set<String>>(emptySet())
+    var copyIncludeWar by mutableStateOf(false)
+
+    // analytics: all-players war table
+    var warTableOpen by mutableStateOf(false)
+    var warTableMetric by mutableIntStateOf(0)       // 0 = fame, 1 = decks used
+
     // persisted state
     var settings by mutableStateOf(store.loadSettings())
         private set
@@ -86,6 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tag = cleanTag(clanInput)
         if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
         expandedTag = null
+        selectedTags = emptySet()
         load(_clan, "Clan", "c:$tag", force) { api.getClan("%23$tag") }
         loadWar(tag, force)
         refreshHistory("#$tag")
@@ -118,7 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _war.value = try {
                 Load.Success(cached("war:$tag", force) {
-                    computeWarData(api.getRaceLog("%23$tag", 5), "#$tag")
+                    computeWarData(api.getRaceLog("%23$tag", 10), "#$tag")
                 })
             } catch (e: HttpException) {
                 Load.Error("War log unavailable (${e.code()}).")
@@ -184,6 +193,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun historySizeKb(): Long = store.historySizeBytes() / 1024
 
+    // ------------------------------------------------------------ copy selection
+
+    fun toggleSelected(tag: String) {
+        selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag
+    }
+
+    fun selectAll(tags: List<String>) { selectedTags = tags.toSet() }
+
+    fun clearSelection() { selectedTags = emptySet() }
+
     // ------------------------------------------------------------ stars
 
     fun isStarred(tag: String, isClan: Boolean) =
@@ -231,12 +250,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val old = settings
         settings = s
         store.saveSettings(s)
-        if (old.bgEnabled != s.bgEnabled || old.bgIntervalHours != s.bgIntervalHours ||
+        if (old.bgEnabled != s.bgEnabled || old.bgIntervalMinutes != s.bgIntervalMinutes ||
             old.bgWifiOnly != s.bgWifiOnly
         ) {
             Scheduler.sync(ctx, s, replace = true)
         }
-        if (s.retentionDays < old.retentionDays) {
+        val shorter = s.retentionDays != 0 && (old.retentionDays == 0 || s.retentionDays < old.retentionDays)
+        if (shorter) {
             viewModelScope.launch {
                 withContext(Dispatchers.IO) { store.pruneAll(s, System.currentTimeMillis()) }
                 _clan.value.dataOrNull()?.let { refreshHistory(it.tag) }

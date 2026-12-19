@@ -14,6 +14,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
@@ -37,6 +41,13 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             vm.toast = null
         }
+    }
+
+    var splash by rememberSaveable { mutableStateOf(true) }
+    if (splash) {
+        // the starred clan/player already starts loading in the ViewModel while this shows
+        SplashScreen { splash = false }
+        return
     }
 
     MaterialTheme(
