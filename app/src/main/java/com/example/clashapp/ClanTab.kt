@@ -50,6 +50,8 @@ fun ClanTab(vm: MainViewModel) {
     }
 
     val starredClans = vm.stars.filter { it.isClan }
+    val collapse = remember { CollapseState() }
+    LaunchedEffect(clanState) { collapse.offset = 0f }
 
     if (clanState == Load.Idle) {
         CenteredSearch(
@@ -59,21 +61,23 @@ fun ClanTab(vm: MainViewModel) {
             onValue = { vm.clanInput = it },
             onGo = { vm.searchClan(force = true) },
             starred = starredClans,
-            colors = ClanHero,
             onPick = { vm.openClan(it.tag) }
         )
     } else {
-        Column(Modifier.fillMaxSize()) {
-            CompactSearch(
-                hint = "Clan tag",
-                value = vm.clanInput,
-                onValue = { vm.clanInput = it },
-                onGo = { vm.searchClan(force = true) },
-                starred = starredClans,
-                colors = ClanHero,
-                onPick = { vm.openClan(it.tag) }
-            )
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        SearchScaffold(
+            state = collapse,
+            searchBar = {
+                CompactSearch(
+                    hint = "Clan tag",
+                    value = vm.clanInput,
+                    onValue = { vm.clanInput = it },
+                    onGo = { vm.searchClan(force = true) },
+                    starred = starredClans,
+                    onPick = { vm.openClan(it.tag) }
+                )
+            }
+        ) { pad ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
                 when (val s = clanState) {
                     Load.Idle -> {}
                     Load.Loading -> item {
@@ -426,8 +430,7 @@ private fun MemberDetails(v: MemberView, hasWar: Boolean, hasHist: Boolean, onOp
     ) {
         InfoRow("Tag", m.tag)
         InfoRow("Role", roleLabel(m.role))
-        InfoRow("King level", "${m.expLevel}")
-        InfoRow("Arena", m.arena?.name ?: "-")
+        m.arena?.name?.let { InfoRow("Arena", it) }
         InfoRow("Last seen", lastSeenText(m.lastSeen))
         InfoRow(
             "Clan rank",

@@ -1,26 +1,37 @@
 package com.example.clashapp
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -30,10 +41,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun findActivity(ctx: Context): Activity? {
+    var c = ctx
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
     val tab = vm.tab
     val context = LocalContext.current
+    val view = LocalView.current
+    var splash by rememberSaveable { mutableStateOf(true) }
+    val theme = themeById(vm.settings.theme)
 
     LaunchedEffect(vm.toast) {
         val msg = vm.toast
@@ -43,52 +66,79 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         }
     }
 
-    var splash by rememberSaveable { mutableStateOf(true) }
+    // dark icons in the status/navigation bar for the white theme, light icons otherwise
+    val lightBars = !splash && theme.isLight
+    SideEffect {
+        val window = findActivity(view.context)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = lightBars
+            controller.isAppearanceLightNavigationBars = lightBars
+        }
+    }
+
     if (splash) {
         // the starred clan/player already starts loading in the ViewModel while this shows
         SplashScreen { splash = false }
         return
     }
 
-    MaterialTheme(
-        colorScheme = when (tab) {
-            0 -> PlayerScheme
-            1 -> ClanScheme
-            else -> SettingsScheme
-        }
-    ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    NavigationBarItem(
-                        selected = tab == 0,
-                        onClick = { vm.tab = 0 },
-                        icon = { Text("\uD83D\uDC64", fontSize = 22.sp) },
-                        label = { Text("Player") }
-                    )
-                    NavigationBarItem(
-                        selected = tab == 1,
-                        onClick = { vm.tab = 1 },
-                        icon = { Text("\uD83D\uDEE1\uFE0F", fontSize = 22.sp) },
-                        label = { Text("Clan") }
-                    )
-                    NavigationBarItem(
-                        selected = tab == 2,
-                        onClick = { vm.tab = 2 },
-                        icon = { Text("\u2699\uFE0F", fontSize = 22.sp) },
-                        label = { Text("Settings") }
-                    )
+    CompositionLocalProvider(LocalExtras provides theme.extras(tab)) {
+        MaterialTheme(colorScheme = theme.scheme(tab)) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = { BottomBar(tab) { vm.tab = it } }
+            ) { pad ->
+                Box(Modifier.padding(pad)) {
+                    when (tab) {
+                        0 -> PlayerTab(vm)
+                        1 -> ClanTab(vm)
+                        else -> SettingsTab(vm)
+                    }
                 }
             }
-        ) { pad ->
-            Box(Modifier.padding(pad)) {
-                when (tab) {
-                    0 -> PlayerTab(vm)
-                    1 -> ClanTab(vm)
-                    else -> SettingsTab(vm)
+        }
+    }
+}
+
+/** Slim custom bottom bar (the stock one is fixed at 80 dp). */
+@Composable
+private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val items = listOf(
+        "\uD83D\uDC64" to "Player",
+        "\uD83D\uDEE1\uFE0F" to "Clan",
+        "\u2699\uFE0F" to "Settings"
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.surface)
+            .navigationBarsPadding()
+            .height(60.dp)
+    ) {
+        items.forEachIndexed { i, (icon, label) ->
+            val sel = i == selected
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(i) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (sel) cs.secondaryContainer else Color.Transparent)
+                        .padding(horizontal = 18.dp, vertical = 2.dp)
+                ) {
+                    Text(icon, fontSize = 18.sp)
                 }
+                Text(
+                    label,
+                    fontSize = 11.sp,
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                    color = if (sel) cs.primary else cs.onSurface.copy(alpha = 0.7f)
+                )
             }
         }
     }

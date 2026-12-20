@@ -14,7 +14,8 @@ data class Settings(
     val saveDonations: Boolean = true,
     val saveWar: Boolean = true,
     val saveClanStats: Boolean = true,
-    val retentionDays: Int = 90           // 0 = keep forever
+    val retentionDays: Int = 90,          // 0 = keep forever
+    val theme: Int = 0                    // index into AppThemes
 )
 
 data class Star(val tag: String, val name: String, val isClan: Boolean)
@@ -57,7 +58,8 @@ class Store(context: Context) {
             saveDonations = prefs.getBoolean("saveDonations", d.saveDonations),
             saveWar = prefs.getBoolean("saveWar", d.saveWar),
             saveClanStats = prefs.getBoolean("saveClanStats", d.saveClanStats),
-            retentionDays = prefs.getInt("retentionDays", d.retentionDays)
+            retentionDays = prefs.getInt("retentionDays", d.retentionDays),
+            theme = prefs.getInt("theme", d.theme)
         )
     }
 
@@ -72,6 +74,7 @@ class Store(context: Context) {
             .putBoolean("saveWar", s.saveWar)
             .putBoolean("saveClanStats", s.saveClanStats)
             .putInt("retentionDays", s.retentionDays)
+            .putInt("theme", s.theme)
             .apply()
     }
 
@@ -153,21 +156,26 @@ class Store(context: Context) {
     }
 
     private fun compact(list: List<Snapshot>, s: Settings, now: Long): List<Snapshot> {
+        val hourMs = 3_600_000L
         val dayMs = 86_400_000L
         val cutoff = if (s.retentionDays > 0) now - s.retentionDays * dayMs else Long.MIN_VALUE
-        val recentFrom = now - 7 * dayMs
+        val fullFrom = now - dayMs              // last 24 h: keep everything
+        val hourlyFrom = now - 7 * dayMs        // 1-7 days: one per hour
         val sorted = list.filter { it.time >= cutoff }.sortedBy { it.time }
-        val recent = sorted.filter { it.time >= recentFrom }
-        val older = sorted.filter { it.time < recentFrom }
+        val recent = sorted.filter { it.time >= fullFrom }
+        val mid = sorted.filter { it.time >= hourlyFrom && it.time < fullFrom }
+            .groupBy { it.time / hourMs }
+            .map { entry -> entry.value.last() }
+        val older = sorted.filter { it.time < hourlyFrom }
             .groupBy { it.time / dayMs }
             .map { entry -> entry.value.last() }
-        return (older + recent).takeLast(MAX_SNAPSHOTS)
+        return (older + mid + recent).takeLast(MAX_SNAPSHOTS)
     }
 
     private fun maybeCompact(f: File, s: Settings, now: Long, force: Boolean) {
         val key = "compact_" + f.name
         val last = prefs.getLong(key, 0L)
-        if (!force && now - last < 86_400_000L && f.length() < 1_500_000L) return
+        if (!force && now - last < 86_400_000L && f.length() < 4_000_000L) return
         writeAll(f, compact(readAll(f), s, now))
         prefs.edit().putLong(key, now).apply()
     }
@@ -228,6 +236,12 @@ class Store(context: Context) {
                 if (f.name.endsWith(".jsonl")) maybeCompact(f, s, now, force = true)
             }
         }
+    }
+
+    fun lastWarFetch(clanTag: String): Long = prefs.getLong("warFetch_" + cleanName(clanTag), 0L)
+
+    fun setLastWarFetch(clanTag: String, time: Long) {
+        prefs.edit().putLong("warFetch_" + cleanName(clanTag), time).apply()
     }
 
     fun historySizeBytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L

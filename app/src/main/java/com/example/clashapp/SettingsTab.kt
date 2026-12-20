@@ -1,6 +1,9 @@
 package com.example.clashapp
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +30,25 @@ fun SettingsTab(vm: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+
+        // ---------------- appearance ----------------
+        Panel {
+            PanelTitle("Appearance")
+            Muted("Pick a color theme. Classic keeps a different color set on each tab.", 11)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AppThemes.indices.toList()) { i ->
+                    val t = AppThemes[i]
+                    FilterChip(
+                        selected = s.theme == i,
+                        onClick = { vm.updateSettings(s.copy(theme = i)) },
+                        label = { Text(t.name) },
+                        leadingIcon = {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(t.preview))
+                        }
+                    )
+                }
+            }
+        }
 
         // ---------------- on launch ----------------
         Panel {
@@ -93,7 +115,7 @@ fun SettingsTab(vm: MainViewModel) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(
                         listOf(
-                            30 to "30 min", 60 to "1 hour", 180 to "3 hours",
+                            10 to "10 min", 30 to "30 min", 60 to "1 hour", 180 to "3 hours",
                             360 to "6 hours", 720 to "12 hours", 1440 to "24 hours"
                         )
                     ) { (minutes, label) ->
@@ -104,8 +126,12 @@ fun SettingsTab(vm: MainViewModel) {
                         )
                     }
                 }
-                if (s.bgIntervalMinutes <= 60) {
-                    Muted("Short intervals use more battery and data. Android may still delay runs when the phone is idle.", 11)
+                if (s.bgIntervalMinutes <= 30) {
+                    Muted(
+                        "Very short intervals use noticeably more battery and data. Android may still delay runs " +
+                            "when the phone is idle, and nothing is saved when the clan has not changed.",
+                        11
+                    )
                 }
                 SwitchRow("Wi-Fi only", "Skips mobile data", s.bgWifiOnly) {
                     vm.updateSettings(s.copy(bgWifiOnly = it))
@@ -140,7 +166,7 @@ fun SettingsTab(vm: MainViewModel) {
         }
         Panel {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Logo(markSize = 56.dp)
+                Logo(markSize = 56.dp, textColor = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(6.dp))
                 Muted("Made with Claude Code by cardboard", 11)
             }

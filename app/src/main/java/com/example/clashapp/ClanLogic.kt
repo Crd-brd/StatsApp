@@ -325,3 +325,6 @@ fun memberSeries(snaps: List<Snapshot>, tag: String, metric: Int): List<Pair<Lon
         } ?: return@mapNotNull null
         snap.time to v
     }
+
+/** "Season-Week" label (e.g. 134-2). Weeks restart every season, so the season is part of the label. */
+fun weekLabel(w: WeekSummary): String = "${w.season}-${w.section + 1}"

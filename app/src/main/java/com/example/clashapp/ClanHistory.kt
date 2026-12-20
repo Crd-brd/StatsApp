@@ -70,7 +70,7 @@ private fun SaveOptions(vm: MainViewModel) {
         }
         Spacer(Modifier.height(4.dp))
         RetentionChips(vm)
-        Muted("Forever keeps the last 7 days in full detail and older data as one snapshot per day, so it stays small.", 11)
+        Muted("Older data is thinned automatically: everything for 24 hours, hourly for a week, then one per day. That keeps \"Forever\" small.", 11)
     }
 }
 

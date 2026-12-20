@@ -216,6 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.saveStars(stars)
         fixDefault(isClan)
+        if (isClan) Scheduler.sync(ctx, settings, replace = false)
     }
 
     fun removeStar(s: Star) = toggleStar(s.tag, s.name, s.isClan)

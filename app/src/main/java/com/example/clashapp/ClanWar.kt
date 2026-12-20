@@ -1,6 +1,7 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -210,7 +211,7 @@ private fun WarAnalytics(clan: Clan, war: WarData?) {
             return@Panel
         }
         val weeks = war.weeks.reversed()                     // oldest -> newest
-        val labels = weeks.map { "W${it.section + 1}" }
+        val labels = weeks.map { weekLabel(it) }
         Muted("Clan fame per week")
         BarChart(weeks.map { it.fame }, labels, fromMin = false)
         Muted("Decks used per week")
@@ -228,10 +229,10 @@ private fun WarAnalytics(clan: Clan, war: WarData?) {
         InfoRow("Average clan fame / week", "$avgFame")
         InfoRow("Average active players", "$avgActive of ${clan.members} ($partRate%)")
         InfoRow("Decks per active player / week", "%.1f / 16".format(totalDecks.toDouble() / totalActive))
-        if (best != null) InfoRow("Best week", "W${best.section + 1} (${best.fame})")
-        if (worst != null) InfoRow("Weakest week", "W${worst.section + 1} (${worst.fame})")
+        if (best != null) InfoRow("Best war", "${weekLabel(best)} (${best.fame})")
+        if (worst != null) InfoRow("Weakest war", "${weekLabel(worst)} (${worst.fame})")
         InfoRow("Trophy change (last $n wars)", weeks.sumOf { it.trophyChange }.let { (if (it >= 0) "+" else "") + it })
-        InfoRow("Finishes", weeks.joinToString(" ") { "#${it.rank}" })
+        FinishRow(war.weeks)
     }
 }
 
@@ -367,7 +368,7 @@ private fun WarTable(vm: MainViewModel, clan: Clan, war: WarData) {
         Column(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
             Row {
                 HeaderCell("\u03A3", CELL_W)
-                weeks.forEach { w -> HeaderCell("W${w.section + 1}", CELL_W) }
+                weeks.forEach { w -> HeaderCell(weekLabel(w), CELL_W) }
             }
             rows.forEach { r ->
                 Row {
@@ -377,7 +378,7 @@ private fun WarTable(vm: MainViewModel, clan: Clan, war: WarData) {
             }
         }
     }
-    Muted("\u03A3 = total.  \u2013 = did not play that week.  Newest war first; scroll sideways for older wars. Current members only.", 11)
+    Muted("\u03A3 = total.  \u2013 = did not play that war.  Headers are season-week. Newest war first; scroll sideways for older wars. Current members only.", 11)
 }
 
 @Composable
@@ -411,5 +412,49 @@ private fun ValueCell(v: Int?, max: Int, bold: Boolean = false) {
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (v == null) 0.4f else 1f)
         )
+    }
+}
+
+// ---------------------------------------------------------------- finishes (one container per war)
+
+@Composable
+private fun FinishRow(weeks: List<WeekSummary>) {          // newest first
+    Muted("Finishes (newest first, scroll sideways)")
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        weeks.forEach { w ->
+            val tint = when (w.rank) {
+                1 -> Color(0xFFFFC107)
+                2 -> Color(0xFF90A4AE)
+                3 -> Color(0xFFCD7F32)
+                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+            }
+            val shape = RoundedCornerShape(10.dp)
+            Column(
+                Modifier
+                    .width(54.dp)
+                    .clip(shape)
+                    .background(tint.copy(alpha = 0.16f))
+                    .border(1.dp, tint.copy(alpha = 0.6f), shape)
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    "#${w.rank}", fontSize = 16.sp, fontWeight = FontWeight.Black,
+                    color = if (w.rank <= 3) tint else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    weekLabel(w), fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Text(
+                    (if (w.trophyChange >= 0) "+" else "") + w.trophyChange,
+                    fontSize = 9.sp,
+                    color = if (w.trophyChange >= 0) Color(0xFF22C55E) else Color(0xFFEF4444)
+                )
+            }
+        }
     }
 }

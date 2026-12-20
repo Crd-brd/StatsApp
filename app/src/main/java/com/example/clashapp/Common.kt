@@ -1,5 +1,18 @@
 package com.example.clashapp
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -189,6 +202,82 @@ fun ActionButton(text: String, modifier: Modifier = Modifier, primary: Boolean =
     }
 }
 
+/** Small "i" button that opens an explanation dialog. */
+@Composable
+fun InfoDot(onClick: () -> Unit) {
+    Text(
+        "\u2139\uFE0F",
+        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(4.dp),
+        fontSize = 13.sp
+    )
+}
+
+@Composable
+fun PanelHeader(title: String, onInfo: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PanelTitle(title)
+        if (onInfo != null) InfoDot(onInfo)
+    }
+}
+
+// ---------------------------------------------------------------- search bar
+
+/** Rounded search field with the search button built in. */
+@Composable
+fun PillSearch(
+    value: String,
+    onValue: (String) -> Unit,
+    hint: String,
+    onGo: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 48.dp
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(height / 2)
+    Row(
+        modifier
+            .height(height)
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.onSurface.copy(alpha = 0.14f), shape)
+            .padding(start = 18.dp, end = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            singleLine = true,
+            textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(cs.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onGo() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(hint, fontSize = 15.sp, color = cs.onSurface.copy(alpha = 0.5f), maxLines = 1)
+                    }
+                    inner()
+                }
+            }
+        )
+        Box(
+            Modifier
+                .size(height - 10.dp)
+                .clip(CircleShape)
+                .background(cs.primary)
+                .clickable(onClick = onGo),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("\uD83D\uDD0D", fontSize = 16.sp)
+        }
+    }
+}
+
 /** Big, centered search shown before the first search. */
 @Composable
 fun CenteredSearch(
@@ -198,13 +287,12 @@ fun CenteredSearch(
     onValue: (String) -> Unit,
     onGo: () -> Unit,
     starred: List<Star>,
-    colors: List<Color>,
     onPick: (Star) -> Unit
 ) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(colors))
+            .background(Brush.verticalGradient(LocalExtras.current.hero))
             .statusBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center
@@ -212,26 +300,17 @@ fun CenteredSearch(
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             LogoMark(64.dp)
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValue,
-                label = { Text(hint) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onGo() }),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(onClick = onGo, modifier = Modifier.fillMaxWidth()) { Text("Search") }
+            PillSearch(value, onValue, hint, onGo, Modifier.fillMaxWidth(), height = 56.dp)
             StarDropdown(starred, onPick = onPick)
         }
     }
 }
 
-/** Small search bar pinned to the top once results are showing. */
+/** Small search bar shown on top once results are showing. */
 @Composable
 fun CompactSearch(
     hint: String,
@@ -239,29 +318,71 @@ fun CompactSearch(
     onValue: (String) -> Unit,
     onGo: () -> Unit,
     starred: List<Star>,
-    colors: List<Color>,
     onPick: (Star) -> Unit
 ) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(colors))
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValue,
-            placeholder = { Text(hint, fontSize = 13.sp) },
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 14.sp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onGo() }),
-            modifier = Modifier.weight(1f)
-        )
-        Button(onClick = onGo, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Go") }
+        PillSearch(value, onValue, hint, onGo, Modifier.weight(1f), height = 46.dp)
         StarDropdown(starred, compact = true, onPick = onPick)
+    }
+}
+
+// ---------------------------------------------------------------- fade on scroll
+
+/**
+ * Tracks scroll direction. Scrolling down fades the search bar out, scrolling up fades it back in.
+ * Only an alpha value changes while scrolling (no recomposition, no relayout), so it stays smooth.
+ */
+class CollapseState {
+    var offset by mutableFloatStateOf(0f)        // 0 = shown ... -maxPx = hidden
+    var maxPx by mutableFloatStateOf(0f)         // height of the search bar
+    val hidden: Boolean by derivedStateOf { maxPx > 0f && offset <= -maxPx + 1f }
+
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (maxPx > 0f) offset = (offset + available.y).coerceIn(-maxPx, 0f)
+            return Offset.Zero
+        }
+    }
+}
+
+/** Search bar floats above the content; the content gets top padding so nothing starts underneath it. */
+@Composable
+fun SearchScaffold(
+    state: CollapseState,
+    searchBar: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    val density = LocalDensity.current
+    val hero = LocalExtras.current.hero
+    val statusDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var barPx by remember { mutableIntStateOf(0) }
+
+    Box(Modifier.fillMaxSize().nestedScroll(state.connection)) {
+        content(PaddingValues(top = statusDp + with(density) { barPx.toDp() }))
+
+        Column(Modifier.align(Alignment.TopCenter)) {
+            // status bar area always stays solid so icons never sit on top of scrolling content
+            Box(Modifier.fillMaxWidth().height(statusDp).background(hero.first()))
+            if (!state.hidden) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged {
+                            barPx = it.height
+                            state.maxPx = it.height.toFloat()
+                        }
+                        .graphicsLayer {
+                            alpha = (1f + state.offset / state.maxPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        }
+                        .background(Brush.verticalGradient(hero))
+                ) {
+                    searchBar()
+                }
+            }
+        }
     }
 }
