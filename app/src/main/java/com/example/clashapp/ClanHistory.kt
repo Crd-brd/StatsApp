@@ -47,7 +47,9 @@ private fun HistorySummary(vm: MainViewModel, hist: List<Snapshot>) {
             InfoRow("Latest", fmtDate(hist.last().time))
         }
         Button(onClick = { vm.saveSnapshotNow() }, modifier = Modifier.fillMaxWidth()) {
-            Text("\uD83D\uDCBE Save snapshot now")
+            AppIcon(Ico.Save, iconSize = 18.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("Save snapshot now")
         }
         Muted("With 2 or more snapshots that include donations, the MVP score uses your tracked donations over the last 28 days instead of just this week.", 11)
     }
@@ -84,7 +86,11 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
         val selName = members.firstOrNull { it.tag == selTag }?.name ?: "Select member"
 
         Box {
-            OutlinedButton(onClick = { open = true }) { Text("$selName \u25BE") }
+            OutlinedButton(onClick = { open = true }) {
+                Text(selName)
+                Spacer(Modifier.width(6.dp))
+                AppIcon(Ico.ChevronDown, iconSize = 16.dp)
+            }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 members.sortedBy { it.name.lowercase() }.forEach { mem ->
                     DropdownMenuItem(
@@ -119,12 +125,10 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
 @Composable
 private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
     val open = vm.expandedSnap == snap.time
-    val flags = listOfNotNull(
-        snap.memberCount?.let { "\uD83D\uDC65 $it" },
-        if (snap.members.orEmpty().any { it.trophies != null }) "\uD83C\uDFC6" else null,
-        if (snap.members.orEmpty().any { it.donations != null }) "\uD83C\uDF81" else null,
-        if (snap.members.orEmpty().any { it.warFame != null }) "\u2694" else null
-    ).joinToString("  ")
+    val hasTrophies = snap.members.orEmpty().any { it.trophies != null }
+    val hasDonations = snap.members.orEmpty().any { it.donations != null }
+    val hasWar = snap.members.orEmpty().any { it.warFame != null }
+    val soft = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
 
     Column(
         Modifier
@@ -143,9 +147,17 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
         ) {
             Column {
                 Text(fmtDate(snap.time), fontWeight = FontWeight.SemiBold)
-                Muted(flags.ifEmpty { "no data" }, 11)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    snap.memberCount?.let { IconText(Ico.Users, "$it", iconSize = 12.dp, fontSize = 11.sp, color = soft) }
+                    if (hasTrophies) AppIcon(Ico.Trophy, iconSize = 12.dp, tint = soft)
+                    if (hasDonations) AppIcon(Ico.Gift, iconSize = 12.dp, tint = soft)
+                    if (hasWar) AppIcon(Ico.Swords, iconSize = 12.dp, tint = soft)
+                    if (!hasTrophies && !hasDonations && !hasWar && snap.memberCount == null) {
+                        Text("no data", fontSize = 11.sp, color = soft)
+                    }
+                }
             }
-            Text(if (open) "\u25B4" else "\u25BE", fontSize = 18.sp)
+            AppIcon(if (open) Ico.ChevronUp else Ico.ChevronDown, iconSize = 20.dp)
         }
         if (open) {
             Column(
@@ -158,14 +170,16 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
                 snap.weeksCounted?.let { InfoRow("War weeks counted", "$it") }
                 val rows = snap.members.orEmpty().sortedByDescending { it.trophies ?: it.donations ?: it.warFame ?: 0 }
                 rows.forEach { m ->
-                    val parts = listOfNotNull(
-                        m.trophies?.let { "\uD83C\uDFC6$it" },
-                        m.donations?.let { d -> "\u2B06$d \u2B07${m.received ?: 0}" },
-                        m.warFame?.let { "\u2694$it" }
-                    ).joinToString("  ")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(m.name, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1)
-                        Text(parts, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            m.trophies?.let { IconText(Ico.Trophy, "$it", iconSize = 11.dp, fontSize = 11.sp, color = soft) }
+                            m.donations?.let { d ->
+                                IconText(Ico.ArrowUp, "$d", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+                                IconText(Ico.ArrowDown, "${m.received ?: 0}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+                            }
+                            m.warFame?.let { IconText(Ico.Swords, "$it", iconSize = 11.dp, fontSize = 11.sp, color = soft) }
+                        }
                     }
                 }
                 TextButton(onClick = { vm.deleteSnapshot(snap.time) }) {

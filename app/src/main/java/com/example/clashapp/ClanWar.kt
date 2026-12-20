@@ -45,7 +45,7 @@ private fun LiveRaceCard(live: Load<CurrentRace>, clanTag: String, onRefresh: ()
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PanelTitle("This week's war")
-                TextButton(onClick = onRefresh) { Text("\uD83D\uDD04") }
+                ActionButton("Refresh", icon = Ico.Refresh, onClick = onRefresh)
             }
             when (live) {
                 Load.Idle -> Muted("Loading live war data\u2026")
@@ -155,15 +155,17 @@ private fun PastWars(war: WarData?) {
             } else {
                 war.weeks.forEach { w ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(medal(w.rank), Modifier.width(34.dp), fontSize = 16.sp)
+                        Box(Modifier.width(34.dp)) { RankBadge(w.rank) }
                         Column(Modifier.weight(1f)) {
                             Text("Season ${w.season}  \u2022  Week ${w.section + 1}", fontSize = 13.sp)
                             Muted("${w.activePlayers} players  \u2022  ${w.decksUsed} decks", 11)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${w.fame}", fontWeight = FontWeight.Bold)
-                            Text(
-                                (if (w.trophyChange >= 0) "+" else "") + "${w.trophyChange} \uD83C\uDFC6",
+                            IconText(
+                                Ico.Trophy,
+                                (if (w.trophyChange >= 0) "+" else "") + "${w.trophyChange}",
+                                iconSize = 11.dp,
                                 fontSize = 11.sp,
                                 color = if (w.trophyChange >= 0) Color(0xFF22C55E) else Color(0xFFEF4444)
                             )
@@ -175,11 +177,14 @@ private fun PastWars(war: WarData?) {
     }
 }
 
-private fun medal(rank: Int) = when (rank) {
-    1 -> "\uD83E\uDD47"
-    2 -> "\uD83E\uDD48"
-    3 -> "\uD83E\uDD49"
-    else -> "#$rank"
+@Composable
+private fun RankBadge(rank: Int) {
+    when (rank) {
+        1 -> AppIcon(Ico.Trophy, iconSize = 24.dp, tint = Color(0xFFFFC107), filled = true)
+        2 -> AppIcon(Ico.Trophy, iconSize = 24.dp, tint = Color(0xFF90A4AE), filled = true)
+        3 -> AppIcon(Ico.Trophy, iconSize = 24.dp, tint = Color(0xFFCD7F32), filled = true)
+        else -> Text("#$rank", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 // ================================================================ ANALYTICS PAGE
@@ -330,7 +335,7 @@ private fun WarHistoryTable(vm: MainViewModel, clan: Clan, war: WarData?) {
                     11
                 )
             }
-            Text(if (open) "\u25B4" else "\u25BE", fontSize = 22.sp)
+            AppIcon(if (open) Ico.ChevronUp else Ico.ChevronDown, iconSize = 22.dp)
         }
         if (open && war != null && n > 0) WarTable(vm, clan, war)
     }

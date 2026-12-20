@@ -1,6 +1,9 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -18,7 +21,13 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun SettingsTab(vm: MainViewModel) {
+    if (vm.settingsSub == 1) LibrariesPage(vm) else SettingsMain(vm)
+}
+
+@Composable
+private fun SettingsMain(vm: MainViewModel) {
     val s = vm.settings
+    val uriHandler = LocalUriHandler.current
     var confirmClear by remember { mutableStateOf(false) }
 
     Column(
@@ -50,6 +59,56 @@ fun SettingsTab(vm: MainViewModel) {
             }
         }
 
+        // ---------------- app updates ----------------
+        Panel {
+            PanelTitle("App updates")
+            InfoRow("Installed version", BuildConfig.VERSION_NAME)
+            val u = vm.updateUi
+            when (u) {
+                UpdateUi.Idle -> Muted("Check GitHub for a newer version of StatsApp.", 11)
+                UpdateUi.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Checking\u2026")
+                }
+                is UpdateUi.UpToDate -> IconText(
+                    Ico.Check, "You are on the latest version (${u.current})",
+                    iconSize = 16.dp, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary
+                )
+                is UpdateUi.Available -> {
+                    Text("Version ${u.version} is available", fontWeight = FontWeight.Bold)
+                    if (u.sizeBytes > 0) Muted("Download size: ${"%.1f".format(u.sizeBytes / 1_048_576.0)} MB", 11)
+                    if (u.notes.isNotBlank()) Muted(u.notes.take(300), 11)
+                    ActionButton(
+                        "Download & install", Modifier.fillMaxWidth(),
+                        icon = Ico.Download, primary = true
+                    ) { vm.downloadAndInstall() }
+                    if (u.pageUrl != null) {
+                        TextButton(onClick = { uriHandler.openUri(u.pageUrl) }) {
+                            Text("View release page")
+                            Spacer(Modifier.width(6.dp))
+                            AppIcon(Ico.ExternalLink, iconSize = 14.dp)
+                        }
+                    }
+                }
+                is UpdateUi.Downloading -> {
+                    LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                    Muted("Downloading ${u.percent}%", 11)
+                }
+                is UpdateUi.Ready -> {
+                    Muted("Version ${u.version} downloaded. If the installer did not open, tap Install.", 11)
+                    ActionButton("Install", Modifier.fillMaxWidth(), icon = Ico.Download, primary = true) {
+                        vm.installPending()
+                    }
+                }
+                is UpdateUi.Error -> Text(u.message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            val busy = u == UpdateUi.Checking || u is UpdateUi.Downloading
+            ActionButton("Check for updates", Modifier.fillMaxWidth(), icon = Ico.Refresh, enabled = !busy) {
+                vm.checkForUpdate()
+            }
+        }
+
         // ---------------- on launch ----------------
         Panel {
             PanelTitle("On launch")
@@ -70,7 +129,7 @@ fun SettingsTab(vm: MainViewModel) {
             if (!hasAny) {
                 Muted(
                     "Nothing starred of this type yet, so the app opens normally. " +
-                        "Tap \u2606 Star on a ${if (s.startOn == 0) "clan" else "player profile"}.",
+                        "Tap Star on a ${if (s.startOn == 0) "clan" else "player profile"}.",
                     11
                 )
             }
@@ -85,7 +144,7 @@ fun SettingsTab(vm: MainViewModel) {
                 Muted("The default one opens on launch. Tap an item to make it the default.", 11)
                 vm.stars.forEach { st ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (st.isClan) "\uD83D\uDEE1\uFE0F" else "\uD83D\uDC64", fontSize = 20.sp)
+                        AppIcon(if (st.isClan) Ico.Shield else Ico.User, iconSize = 22.dp, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(st.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -164,6 +223,18 @@ fun SettingsTab(vm: MainViewModel) {
                 12
             )
         }
+        Panel(Modifier.clip(RoundedCornerShape(16.dp)).clickable { vm.settingsSub = 1 }) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(Ico.Book, iconSize = 22.dp, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Libraries & credits", fontWeight = FontWeight.SemiBold)
+                    Muted("Open-source libraries, icons and data sources used by this app", 11)
+                }
+                AppIcon(Ico.ChevronRight, iconSize = 20.dp)
+            }
+        }
+
         Panel {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Logo(markSize = 56.dp, textColor = MaterialTheme.colorScheme.onSurface)

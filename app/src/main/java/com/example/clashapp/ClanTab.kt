@@ -37,7 +37,9 @@ fun ClanTab(vm: MainViewModel) {
     val war = warState.dataOrNull()
 
     // derived data is cached between recompositions
-    val donTotals = remember(hist) { donationTotals(hist, System.currentTimeMillis() - 28L * 86_400_000L) }
+    val donTotals = remember(hist, clan) {
+        donationTotals(hist, System.currentTimeMillis() - 28L * 86_400_000L, clan?.memberList.orEmpty())
+    }
     val all = remember(clan, war, donTotals) {
         if (clan == null) emptyList() else buildMembers(clan, war, donTotals)
     }
@@ -151,11 +153,11 @@ private fun ClanHeader(c: Clan, vm: MainViewModel) {
             StarButton(vm.isStarred(c.tag, true), Modifier.weight(1f)) {
                 vm.toggleStar(c.tag, c.name, true)
             }
-            ActionButton("\uD83D\uDD04 Refresh", Modifier.weight(1f)) {
+            ActionButton("Refresh", Modifier.weight(1f), icon = Ico.Refresh) {
                 vm.clanInput = c.tag
                 vm.searchClan(force = true)
             }
-            ActionButton("\uD83D\uDCBE Save", Modifier.weight(1f), primary = true) {
+            ActionButton("Save", Modifier.weight(1f), icon = Ico.Save, primary = true) {
                 vm.saveSnapshotNow()
             }
         }
@@ -221,7 +223,7 @@ private fun LazyListScope.overviewItems(
     item { SortChips(vm) }
     item {
         Text(
-            "Members (${sorted.size})  \u2022  tap a name for the profile, \u25BE for details",
+            "Members (${sorted.size})  \u2022  tap a name for the profile, the arrow for details",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
@@ -267,10 +269,10 @@ private fun TopPerformers(
     onOpen: (String) -> Unit
 ) {
     if (all.isEmpty()) return
-    val mvp = all.maxByOrNull { it.mvpScore } ?: return
-    val topDonor = all.maxByOrNull { it.m.donations } ?: return
-    val topTrophies = all.maxByOrNull { it.m.trophies } ?: return
-    val topWar = if (hasWar) all.maxByOrNull { it.warFame } else null
+    val mvp = topBy(all) { it.mvpScore } ?: return
+    val topDonor = topBy(all) { it.m.donations } ?: return
+    val topTrophies = topBy(all) { it.m.trophies } ?: return
+    val topWar = if (hasWar) topBy(all) { it.warFame } else null
 
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Top performers", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -284,40 +286,46 @@ private fun TopPerformers(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                "\uD83D\uDC51 MOST VALUABLE MEMBER", fontSize = 11.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = Color.White
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(Ico.Crown, iconSize = 18.dp, tint = Color.White, filled = true)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "MOST VALUABLE MEMBER", fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = Color.White
+                )
+            }
             Text(mvp.m.name, fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
+            Text("Score ${mvp.mvpScore}/100", color = Color.White, fontWeight = FontWeight.SemiBold)
+            // the same number the member list shows, plus the longer tracked total that the score uses
             Text(
-                "Score ${mvp.mvpScore}/100  \u2022  ${mvp.donBasis} donated" +
-                    if (hasWar) "  \u2022  ${mvp.warFame} war fame" else "",
+                "${mvp.m.donations} cards donated this week" +
+                    if (hasHist) "  \u2022  ${mvp.donBasis} tracked over 28 days" else "",
                 color = Color.White
             )
             if (hasWar) {
                 Text(
-                    "${mvp.warDecks} war decks over ${mvp.warWeeks} active week(s)",
+                    "${mvp.warFame} war fame  \u2022  ${mvp.warDecks} decks in ${mvp.warWeeks} active week(s)",
                     fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f)
                 )
             }
-            val src = if (hasHist) "saved history, 28 days" else "this week"
+            val src = if (hasHist) "tracked 28-day donations" else "this week's donations"
             Text(
-                if (hasWar) "40% donations ($src) + 60% war fame (last 5 weeks)"
-                else "Donations only ($src) - war log unavailable",
+                if (hasWar) "Score = 40% $src + 60% war fame (last 5 wars)"
+                else "Score = $src only (war log unavailable)",
                 fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f)
             )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniCard("\uD83C\uDF81 Top donor", topDonor.m.name, "${topDonor.m.donations}", Modifier.weight(1f)) {
+            MiniCard(Ico.Gift, "Top donor", topDonor.m.name, "${topDonor.m.donations}", Modifier.weight(1f)) {
                 onOpen(topDonor.m.tag)
             }
             if (topWar != null) {
-                MiniCard("\u2694 Top war", topWar.m.name, "${topWar.warFame}", Modifier.weight(1f)) {
+                MiniCard(Ico.Swords, "Top war", topWar.m.name, "${topWar.warFame}", Modifier.weight(1f)) {
                     onOpen(topWar.m.tag)
                 }
             }
-            MiniCard("\uD83C\uDFC6 Top trophies", topTrophies.m.name, "${topTrophies.m.trophies}", Modifier.weight(1f)) {
+            MiniCard(Ico.Trophy, "Top trophies", topTrophies.m.name, "${topTrophies.m.trophies}", Modifier.weight(1f)) {
                 onOpen(topTrophies.m.tag)
             }
         }
@@ -326,7 +334,7 @@ private fun TopPerformers(
 
 @Composable
 private fun MiniCard(
-    title: String, name: String, value: String,
+    icon: Ico, title: String, name: String, value: String,
     modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
     Column(
@@ -337,7 +345,10 @@ private fun MiniCard(
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(title, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        IconText(
+            icon, title, iconSize = 13.dp, fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
         Text(name, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
         Text(value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary)
     }
@@ -400,22 +411,28 @@ private fun MemberRow(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(m.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(
-                        roleLabel(m.role) + "  \u2022  \u2B06${m.donations}  \u2B07${m.donationsReceived}  \u2022  \u2694${v.warFame}",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
+                    val soft = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(roleLabel(m.role), fontSize = 11.sp, color = soft, maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                        IconText(Ico.ArrowUp, "${m.donations}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+                        Spacer(Modifier.width(6.dp))
+                        IconText(Ico.ArrowDown, "${m.donationsReceived}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+                        Spacer(Modifier.width(6.dp))
+                        IconText(Ico.Swords, "${v.warFame}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 }
             }
-            Text(
-                if (expanded) "\u25B4" else "\u25BE",
+            Box(
                 Modifier.clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp),
-                fontSize = 18.sp
-            )
+                contentAlignment = Alignment.Center
+            ) {
+                AppIcon(if (expanded) Ico.ChevronUp else Ico.ChevronDown, iconSize = 22.dp)
+            }
         }
         if (expanded) MemberDetails(v, hasWar, hasHist, onOpen)
     }
@@ -448,7 +465,11 @@ private fun MemberDetails(v: MemberView, hasWar: Boolean, hasHist: Boolean, onOp
             InfoRow("Avg fame per active week", "$avg")
         }
         InfoRow("MVP score", "${v.mvpScore} / 100")
-        TextButton(onClick = onOpen) { Text("Open full profile \u2192") }
+        TextButton(onClick = onOpen) {
+            Text("Open full profile")
+            Spacer(Modifier.width(4.dp))
+            AppIcon(Ico.ChevronRight, iconSize = 16.dp)
+        }
     }
 }
 
@@ -522,7 +543,11 @@ private fun CopyControls(rows: List<MemberView>, vm: MainViewModel, hasWar: Bool
                 enabled = selected.isNotEmpty(),
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp)
-            ) { Text("\uD83D\uDCCB Copy selected (${selected.size})", maxLines = 1) }
+            ) {
+                AppIcon(Ico.Copy, iconSize = 16.dp)
+                Spacer(Modifier.width(6.dp))
+                Text("Copy selected (${selected.size})", maxLines = 1)
+            }
             FilledTonalButton(
                 onClick = { copyToClipboard(clipboard, context, buildCopyText(rows, vm.copyAsTsv, withWar)) },
                 modifier = Modifier.weight(1f),
@@ -548,7 +573,7 @@ private fun CopyRow(v: MemberView, checked: Boolean, hasWar: Boolean, onToggle: 
             Text(m.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 "Donated ${m.donations}  \u2022  Received ${m.donationsReceived}" +
-                    if (hasWar) "  \u2022  \u2694${v.warFame} (${v.warDecks} decks)" else "",
+                    if (hasWar) "  \u2022  War fame ${v.warFame} (${v.warDecks} decks)" else "",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )

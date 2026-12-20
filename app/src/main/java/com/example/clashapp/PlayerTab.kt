@@ -135,7 +135,9 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("\uD83C\uDFC6 ${p.trophies}", fontSize = 34.sp, fontWeight = FontWeight.Black)
+                    AppIcon(Ico.Trophy, iconSize = 30.dp, tint = ex.onCard, filled = true)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${p.trophies}", fontSize = 34.sp, fontWeight = FontWeight.Black)
                     InfoDot { info = "Trophies" to TIP_TROPHIES }
                 }
                 val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
@@ -156,7 +158,7 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
         StarButton(vm.isStarred(p.tag, false), Modifier.weight(1f)) {
             vm.toggleStar(p.tag, p.name, false)
         }
-        ActionButton("\uD83D\uDD04 Refresh", Modifier.weight(1f)) {
+        ActionButton("Refresh", Modifier.weight(1f), icon = Ico.Refresh) {
             vm.playerInput = p.tag
             vm.searchPlayer(force = true)
         }
@@ -174,7 +176,11 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
                     Muted("Clan", 11)
                     Text(c.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Text("View clan \u2192", color = accent, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("View clan", color = accent, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(2.dp))
+                    AppIcon(Ico.ChevronRight, iconSize = 18.dp, tint = accent)
+                }
             }
         }
     }
@@ -257,7 +263,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("\u2139\uFE0F", fontSize = 12.sp)
+            AppIcon(Ico.Info, iconSize = 14.dp, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
         }
         Muted(label, 12)
     }
@@ -280,7 +286,7 @@ private fun DeckPanel(deck: List<Card>, onInfo: () -> Unit) {
                 Muted("Avg elixir %.1f  \u2022  tap to ${if (open) "hide" else "show"}".format(avg), 11)
             }
             InfoDot(onInfo)
-            Text(if (open) "\u25B4" else "\u25BE", fontSize = 22.sp)
+            AppIcon(if (open) Ico.ChevronUp else Ico.ChevronDown, iconSize = 22.dp)
         }
         if (open) {
             Spacer(Modifier.height(6.dp))
@@ -303,6 +309,6 @@ private fun DeckCard(card: Card, modifier: Modifier = Modifier) {
             modifier = Modifier.size(52.dp)
         )
         Text(card.name, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
-        Text("Lv ${card.level}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+        Text("Lv ${cardLevel(card)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
     }
 }

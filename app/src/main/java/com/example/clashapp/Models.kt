@@ -32,6 +32,7 @@ data class Card(
     val level: Int,
     val maxLevel: Int,
     val elixirCost: Int?,
+    val rarity: String?,
     val iconUrls: IconUrls?
 )
 data class IconUrls(val medium: String?)

@@ -6,14 +6,17 @@ import android.content.ContextWrapper
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -83,12 +86,17 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         return
     }
 
+    // system back: go to the previously visited page; only at the very start offer to exit
+    BackHandler(enabled = true) {
+        if (!vm.goBack()) vm.showExit = true
+    }
+
     CompositionLocalProvider(LocalExtras provides theme.extras(tab)) {
         MaterialTheme(colorScheme = theme.scheme(tab)) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = { BottomBar(tab) { vm.tab = it } }
+                bottomBar = { BottomBar(tab) { vm.selectTab(it) } }
             ) { pad ->
                 Box(Modifier.padding(pad)) {
                     when (tab) {
@@ -97,6 +105,20 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         else -> SettingsTab(vm)
                     }
                 }
+            }
+            if (vm.showExit) {
+                AlertDialog(
+                    onDismissRequest = { vm.showExit = false },
+                    title = { Text("Exit StatsApp?") },
+                    text = { Text("You are on the first page. Do you want to close the app?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.showExit = false
+                            findActivity(context)?.finish()
+                        }) { Text("Exit") }
+                    },
+                    dismissButton = { TextButton(onClick = { vm.showExit = false }) { Text("Stay") } }
+                )
             }
         }
     }
@@ -107,9 +129,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val items = listOf(
-        "\uD83D\uDC64" to "Player",
-        "\uD83D\uDEE1\uFE0F" to "Clan",
-        "\u2699\uFE0F" to "Settings"
+        Ico.User to "Player",
+        Ico.Shield to "Clan",
+        Ico.Settings to "Settings"
     )
     Row(
         Modifier
@@ -131,7 +153,7 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                         .background(if (sel) cs.secondaryContainer else Color.Transparent)
                         .padding(horizontal = 18.dp, vertical = 2.dp)
                 ) {
-                    Text(icon, fontSize = 18.sp)
+                    AppIcon(icon, iconSize = 22.dp, tint = if (sel) cs.primary else cs.onSurface.copy(alpha = 0.7f))
                 }
                 Text(
                     label,

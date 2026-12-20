@@ -156,7 +156,11 @@ fun StarDropdown(items: List<Star>, compact: Boolean = false, onPick: (Star) -> 
                 onClick = { open = true },
                 contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 16.dp)
             ) {
-                Text(if (compact) "\u2B50 ${items.size} \u25BE" else "\u2B50 Starred (${items.size}) \u25BE")
+                AppIcon(Ico.Star, iconSize = 16.dp, filled = true)
+                Spacer(Modifier.width(6.dp))
+                Text(if (compact) "${items.size}" else "Starred (${items.size})")
+                Spacer(Modifier.width(2.dp))
+                AppIcon(Ico.ChevronDown, iconSize = 16.dp)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 items.forEach { s ->
@@ -179,37 +183,52 @@ fun StarButton(starred: Boolean, modifier: Modifier = Modifier, onClick: () -> U
     val pad = PaddingValues(horizontal = 8.dp)
     if (starred) {
         Button(onClick = onClick, modifier = modifier, contentPadding = pad) {
-            Text("\u2605 Starred", maxLines = 1, fontWeight = FontWeight.Bold)
+            AppIcon(Ico.Star, iconSize = 16.dp, filled = true)
+            Spacer(Modifier.width(6.dp))
+            Text("Starred", maxLines = 1, fontWeight = FontWeight.Bold)
         }
     } else {
         OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = pad) {
-            Text("\u2606 Star", maxLines = 1, fontWeight = FontWeight.Bold)
+            AppIcon(Ico.Star, iconSize = 16.dp)
+            Spacer(Modifier.width(6.dp))
+            Text("Star", maxLines = 1, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-fun ActionButton(text: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
+fun ActionButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: Ico? = null,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val pad = PaddingValues(horizontal = 8.dp)
+    val content: @Composable RowScope.() -> Unit = {
+        if (icon != null) {
+            AppIcon(icon, iconSize = 16.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, maxLines = 1, fontWeight = FontWeight.Bold)
+    }
     if (primary) {
-        Button(onClick = onClick, modifier = modifier, contentPadding = pad) {
-            Text(text, maxLines = 1, fontWeight = FontWeight.Bold)
-        }
+        Button(onClick = onClick, modifier = modifier, enabled = enabled, contentPadding = pad, content = content)
     } else {
-        FilledTonalButton(onClick = onClick, modifier = modifier, contentPadding = pad) {
-            Text(text, maxLines = 1, fontWeight = FontWeight.Bold)
-        }
+        FilledTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, contentPadding = pad, content = content)
     }
 }
 
 /** Small "i" button that opens an explanation dialog. */
 @Composable
 fun InfoDot(onClick: () -> Unit) {
-    Text(
-        "\u2139\uFE0F",
-        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(4.dp),
-        fontSize = 13.sp
-    )
+    Box(
+        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AppIcon(Ico.Info, iconSize = 16.dp, tint = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable
@@ -273,7 +292,7 @@ fun PillSearch(
                 .clickable(onClick = onGo),
             contentAlignment = Alignment.Center
         ) {
-            Text("\uD83D\uDD0D", fontSize = 16.sp)
+            AppIcon(Ico.Search, iconSize = 20.dp, tint = cs.onPrimary)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.example.clashapp
 
 import android.app.Application
 import android.content.Context
+import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var trendMetric by mutableIntStateOf(0)
     var toast by mutableStateOf<String?>(null)
 
+    // navigation: system back walks through the pages you visited
+    private data class Page(val tab: Int, val tag: String?, val sub: Int)
+    private val backStack = ArrayDeque<Page>()
+    private var curPlayer: String? = null
+    private var curClan: String? = null
+    var showExit by mutableStateOf(false)
+    var settingsSub by mutableIntStateOf(0)          // 0 = settings, 1 = libraries & credits
+
+    // app updates
+    var updateUi by mutableStateOf<UpdateUi>(UpdateUi.Idle)
+        private set
+    private var pendingApk: File? = null
+
     // copy page
     var selectedTags by mutableStateOf<Set<String>>(emptySet())
     var copyIncludeWar by mutableStateOf(false)
@@ -84,15 +98,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ searching
 
+    private fun same(a: String?, b: String?) = a != null && b != null && a.equals(b, ignoreCase = true)
+
+    private fun currentPage(): Page = when (tab) {
+        0 -> Page(0, curPlayer, 0)
+        1 -> Page(1, curClan, clanPage)
+        else -> Page(2, null, settingsSub)
+    }
+
+    private fun pushCurrent() {
+        val p = currentPage()
+        if (backStack.lastOrNull() != p) backStack.addLast(p)
+        while (backStack.size > 40) backStack.removeFirst()
+    }
+
+    fun selectTab(i: Int) {
+        if (i == tab) return
+        pushCurrent()
+        tab = i
+    }
+
+    /** Returns false when there is nothing left to go back to (the caller then offers to exit). */
+    fun goBack(): Boolean {
+        if (tab == 2 && settingsSub != 0) {
+            settingsSub = 0
+            return true
+        }
+        val p = backStack.removeLastOrNull() ?: return false
+        tab = p.tab
+        when (p.tab) {
+            0 -> {
+                val t = p.tag
+                if (t != null && !same(t, curPlayer)) {
+                    playerInput = t
+                    runPlayerSearch(false)
+                }
+            }
+            1 -> {
+                clanPage = p.sub
+                val t = p.tag
+                if (t != null && !same(t, curClan)) {
+                    clanInput = t
+                    runClanSearch(false)
+                }
+            }
+            else -> settingsSub = p.sub
+        }
+        return true
+    }
+
     fun searchPlayer(force: Boolean = false) {
         val tag = cleanTag(playerInput)
         if (tag.isEmpty()) { _player.value = Load.Error("Enter a player tag"); return }
+        if (curPlayer != null && !same(curPlayer, "#$tag")) pushCurrent()
+        runPlayerSearch(force)
+    }
+
+    private fun runPlayerSearch(force: Boolean) {
+        val tag = cleanTag(playerInput)
+        if (tag.isEmpty()) { _player.value = Load.Error("Enter a player tag"); return }
+        curPlayer = "#$tag"
         load(_player, "Player", "p:$tag", force) { api.getPlayer("%23$tag") }
     }
 
     fun searchClan(force: Boolean = false) {
         val tag = cleanTag(clanInput)
         if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
+        if (curClan != null && !same(curClan, "#$tag")) pushCurrent()
+        runClanSearch(force)
+    }
+
+    private fun runClanSearch(force: Boolean) {
+        val tag = cleanTag(clanInput)
+        if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
+        curClan = "#$tag"
         expandedTag = null
         selectedTags = emptySet()
         load(_clan, "Clan", "c:$tag", force) { api.getClan("%23$tag") }
@@ -103,17 +182,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** From a profile / starred list: jump to the clan tab and load that clan. */
     fun openClan(tag: String) {
+        val full = "#" + cleanTag(tag)
+        if (!(tab == 1 && same(curClan, full))) pushCurrent()
         clanInput = tag
         clanPage = 0
         tab = 1
-        searchClan()
+        runClanSearch(false)
     }
 
     /** From the clan tab / starred list: jump to the player tab and load that player. */
     fun openPlayer(tag: String) {
+        val full = "#" + cleanTag(tag)
+        if (!(tab == 0 && same(curPlayer, full))) pushCurrent()
         playerInput = tag
         tab = 0
-        searchPlayer()
+        runPlayerSearch(false)
     }
 
     fun loadLive(force: Boolean = false) {
@@ -265,6 +348,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------ app updates
+
+    fun checkForUpdate() {
+        if (updateUi == UpdateUi.Checking || updateUi is UpdateUi.Downloading) return
+        updateUi = UpdateUi.Checking
+        viewModelScope.launch {
+            updateUi = try {
+                val info = withContext(Dispatchers.IO) { Updater.latest() }
+                val tag = info.tag_name ?: throw IllegalStateException("The latest release has no version")
+                val current = BuildConfig.VERSION_NAME
+                if (Updater.isNewer(tag, current)) {
+                    val apk = info.assets.orEmpty().firstOrNull { it.name?.endsWith(".apk", ignoreCase = true) == true }
+                    UpdateUi.Available(
+                        version = tag.removePrefix("v"),
+                        notes = info.body.orEmpty(),
+                        apkUrl = apk?.browser_download_url,
+                        sizeBytes = apk?.size ?: 0L,
+                        pageUrl = info.html_url
+                    )
+                } else {
+                    UpdateUi.UpToDate(current)
+                }
+            } catch (e: Exception) {
+                UpdateUi.Error(e.message ?: "Could not check for updates")
+            }
+        }
+    }
+
+    fun downloadAndInstall() {
+        val a = updateUi as? UpdateUi.Available ?: return
+        val url = a.apkUrl
+        if (url == null) {
+            toast = "This release has no APK attached"
+            return
+        }
+        updateUi = UpdateUi.Downloading(0)
+        viewModelScope.launch {
+            updateUi = try {
+                val file = withContext(Dispatchers.IO) {
+                    Updater.download(ctx, url) { percent -> updateUi = UpdateUi.Downloading(percent) }
+                }
+                pendingApk = file
+                installPending()
+                UpdateUi.Ready(a.version)
+            } catch (e: Exception) {
+                UpdateUi.Error(e.message ?: "Download failed")
+            }
+        }
+    }
+
+    fun installPending() {
+        val f = pendingApk ?: return
+        try {
+            if (!Updater.install(ctx, f)) toast = "Allow installs from StatsApp, then tap Install again"
+        } catch (e: Exception) {
+            toast = "Could not start the installer"
+        }
+    }
+
     // ------------------------------------------------------------ plumbing
 
     @Suppress("UNCHECKED_CAST")
@@ -312,5 +454,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (target != null) {
             if (wantClan) openClan(target.tag) else openPlayer(target.tag)
         }
+        backStack.clear()
     }
 }

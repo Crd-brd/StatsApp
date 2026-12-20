@@ -110,7 +110,7 @@ fun warFromSnapshot(snap: Snapshot): WarData? {
 
 // ------------------------------------------------------------------ members / MVP
 
-fun donationTotals(snaps: List<Snapshot>, sinceMs: Long): DonationTotals? {
+fun donationTotals(snaps: List<Snapshot>, sinceMs: Long, current: List<ClanMember>): DonationTotals? {
     val usable = snaps
         .filter { s -> s.time >= sinceMs && s.members.orEmpty().any { it.donations != null } }
         .sortedBy { it.time }
@@ -120,21 +120,38 @@ fun donationTotals(snaps: List<Snapshot>, sinceMs: Long): DonationTotals? {
     val received = HashMap<String, Int>()
     val prevD = HashMap<String, Int>()
     val prevR = HashMap<String, Int>()
+
+    // The counters are weekly and reset to 0. Going through the saved snapshots:
+    //  - the first value we see for a player counts in full (it was donated before we started tracking)
+    //  - a bigger value adds the difference
+    //  - a smaller value means a weekly reset, so the new value counts in full
     for (snap in usable) {
         for (m in snap.members.orEmpty()) {
             val d = m.donations
             if (d != null) {
                 val p = prevD[m.tag]
-                // a drop means the weekly counter was reset: count what was donated since the reset
-                if (p != null) donated[m.tag] = (donated[m.tag] ?: 0) + (if (d >= p) d - p else d)
+                val add = if (p == null || d < p) d else d - p
+                donated[m.tag] = (donated[m.tag] ?: 0) + add
                 prevD[m.tag] = d
             }
             val r = m.received
             if (r != null) {
                 val p = prevR[m.tag]
-                if (p != null) received[m.tag] = (received[m.tag] ?: 0) + (if (r >= p) r - p else r)
+                val add = if (p == null || r < p) r else r - p
+                received[m.tag] = (received[m.tag] ?: 0) + add
                 prevR[m.tag] = r
             }
+        }
+    }
+    // bring the totals up to date with the live numbers from the clan screen
+    for (m in current) {
+        val pd = prevD[m.tag]
+        if (pd != null) {
+            donated[m.tag] = (donated[m.tag] ?: 0) + (if (m.donations < pd) m.donations else m.donations - pd)
+        }
+        val pr = prevR[m.tag]
+        if (pr != null) {
+            received[m.tag] = (received[m.tag] ?: 0) + (if (m.donationsReceived < pr) m.donationsReceived else m.donationsReceived - pr)
         }
     }
     val span = ((usable.last().time - usable.first().time) / 86_400_000L).toInt()
@@ -159,14 +176,21 @@ fun buildMembers(clan: Clan, war: WarData?, hist: DonationTotals?): List<MemberV
     }
 }
 
+/** The game's own order in the clan list; it already breaks trophy ties (seniority). */
+private val byClanRank = compareBy<MemberView> { it.m.clanRank }
+
 fun sortMembers(list: List<MemberView>, key: SortKey): List<MemberView> = when (key) {
-    SortKey.RANK -> list.sortedBy { it.m.clanRank }
-    SortKey.TROPHIES -> list.sortedByDescending { it.m.trophies }
-    SortKey.DONATED -> list.sortedByDescending { it.m.donations }
-    SortKey.RECEIVED -> list.sortedByDescending { it.m.donationsReceived }
-    SortKey.WAR -> list.sortedByDescending { it.warFame }
-    SortKey.MVP -> list.sortedByDescending { it.mvpScore }
+    SortKey.RANK -> list.sortedWith(byClanRank)
+    SortKey.TROPHIES -> list.sortedWith(compareByDescending<MemberView> { it.m.trophies }.then(byClanRank))
+    SortKey.DONATED -> list.sortedWith(compareByDescending<MemberView> { it.m.donations }.then(byClanRank))
+    SortKey.RECEIVED -> list.sortedWith(compareByDescending<MemberView> { it.m.donationsReceived }.then(byClanRank))
+    SortKey.WAR -> list.sortedWith(compareByDescending<MemberView> { it.warFame }.then(byClanRank))
+    SortKey.MVP -> list.sortedWith(compareByDescending<MemberView> { it.mvpScore }.then(byClanRank))
 }
+
+/** Best member by a number; on a tie the one ranked higher in the clan wins. */
+fun topBy(list: List<MemberView>, value: (MemberView) -> Int): MemberView? =
+    list.sortedWith(compareByDescending<MemberView> { value(it) }.then(byClanRank)).firstOrNull()
 
 /** Value + label shown on the right side of a member row for the active sort. */
 fun metricFor(v: MemberView, key: SortKey): Pair<String, String> = when (key) {
@@ -328,3 +352,23 @@ fun memberSeries(snaps: List<Snapshot>, tag: String, metric: Int): List<Pair<Lon
 
 /** "Season-Week" label (e.g. 134-2). Weeks restart every season, so the season is part of the label. */
 fun weekLabel(w: WeekSummary): String = "${w.season}-${w.section + 1}"
+
+/** In-game card level. The API numbers every rarity from 1; rares start at 3, epics 6, legendaries 9, champions 11. */
+fun cardLevel(c: Card): Int {
+    val offset = when (c.rarity?.lowercase()) {
+        "common" -> 0
+        "rare" -> 2
+        "epic" -> 5
+        "legendary" -> 8
+        "champion" -> 10
+        else -> when (c.maxLevel) {          // rarity missing: infer it from the maximum level
+            16 -> 0
+            14 -> 2
+            11 -> 5
+            8 -> 8
+            6 -> 10
+            else -> 0
+        }
+    }
+    return c.level + offset
+}
