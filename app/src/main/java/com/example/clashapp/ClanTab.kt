@@ -79,33 +79,39 @@ fun ClanTab(vm: MainViewModel) {
                 )
             }
         ) { pad ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
-                when (val s = clanState) {
-                    Load.Idle -> {}
-                    Load.Loading -> item {
-                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+            PullRefresh(
+                refreshing = vm.refreshing,
+                onRefresh = { vm.pullRefreshClan() },
+                topInset = pad.calculateTopPadding()
+            ) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
+                    when (val s = clanState) {
+                        Load.Idle -> {}
+                        Load.Loading -> item {
+                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                BoxLoader(size = 44.dp)
+                            }
                         }
-                    }
-                    is Load.Error -> item {
-                        Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                    }
-                    is Load.Success -> {
-                        val c = s.data
-                        item { ClanHeader(c, vm) }
-                        item { ClanStats(c) }
-                        item { PageTabs(vm) }
-                        when (vm.clanPage) {
-                            0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
-                            1 -> warItems(liveState, war, c.tag) {
-                                vm.clanInput = c.tag
-                                vm.loadLive(force = true)
+                        is Load.Error -> item {
+                            Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                        }
+                        is Load.Success -> {
+                            val c = s.data
+                            item { ClanHeader(c, vm) }
+                            item { ClanStats(c) }
+                            item { PageTabs(vm) }
+                            when (vm.clanPage) {
+                                0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
+                                1 -> warItems(liveState, war, c.tag) {
+                                    vm.clanInput = c.tag
+                                    vm.loadLive(force = true)
+                                }
+                                2 -> {
+                                    if (analytics != null) analyticsItems(vm, c, war, analytics, hist)
+                                }
+                                3 -> historyItems(vm, c, hist)
+                                else -> copyItems(vm, sorted, war != null)
                             }
-                            2 -> {
-                                if (analytics != null) analyticsItems(vm, c, war, analytics, hist)
-                            }
-                            3 -> historyItems(vm, c, hist)
-                            else -> copyItems(vm, sorted, war != null)
                         }
                     }
                 }

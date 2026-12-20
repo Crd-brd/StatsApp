@@ -55,6 +55,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showExit by mutableStateOf(false)
     var settingsSub by mutableIntStateOf(0)          // 0 = settings, 1 = libraries & credits
 
+    // pull-to-refresh: true while a refresh that keeps the current page on screen is running
+    var refreshing by mutableStateOf(false)
+        private set
+    private var silentPending = 0
+
     // app updates
     var updateUi by mutableStateOf<UpdateUi>(UpdateUi.Idle)
         private set
@@ -154,11 +159,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runPlayerSearch(force)
     }
 
-    private fun runPlayerSearch(force: Boolean) {
+    private fun runPlayerSearch(force: Boolean, silent: Boolean = false) {
         val tag = cleanTag(playerInput)
         if (tag.isEmpty()) { _player.value = Load.Error("Enter a player tag"); return }
         curPlayer = "#$tag"
-        load(_player, "Player", "p:$tag", force) { api.getPlayer("%23$tag") }
+        load(_player, "Player", "p:$tag", force, silent) { api.getPlayer("%23$tag") }
+    }
+
+    /** Pull-to-refresh on the player page: reloads the shown player without replacing the page. */
+    fun pullRefreshPlayer() {
+        val t = curPlayer ?: return
+        playerInput = t
+        runPlayerSearch(force = true, silent = true)
+    }
+
+    /** Pull-to-refresh on the clan page: reloads clan, war log and live war without replacing the page. */
+    fun pullRefreshClan() {
+        val t = curClan ?: return
+        clanInput = t
+        runClanSearch(force = true, silent = true)
     }
 
     fun searchClan(force: Boolean = false) {
@@ -168,16 +187,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runClanSearch(force)
     }
 
-    private fun runClanSearch(force: Boolean) {
+    private fun runClanSearch(force: Boolean, silent: Boolean = false) {
         val tag = cleanTag(clanInput)
         if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
         curClan = "#$tag"
-        expandedTag = null
-        selectedTags = emptySet()
-        load(_clan, "Clan", "c:$tag", force) { api.getClan("%23$tag") }
-        loadWar(tag, force)
+        if (!silent) {
+            expandedTag = null
+            selectedTags = emptySet()
+        }
+        load(_clan, "Clan", "c:$tag", force, silent) { api.getClan("%23$tag") }
+        loadWar(tag, force, silent)
         refreshHistory("#$tag")
-        if (clanPage == 1) loadLive(force)
+        if (clanPage == 1) loadLive(force, silent)
     }
 
     /** From a profile / starred list: jump to the clan tab and load that clan. */
@@ -199,23 +220,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runPlayerSearch(false)
     }
 
-    fun loadLive(force: Boolean = false) {
+    fun loadLive(force: Boolean = false, silent: Boolean = false) {
         val c = _clan.value.dataOrNull() ?: return
         val tag = c.tag.removePrefix("#")
-        load(_live, "War", "live:$tag", force) { api.getCurrentRace("%23$tag") }
+        load(_live, "War", "live:$tag", force, silent) { api.getCurrentRace("%23$tag") }
     }
 
-    private fun loadWar(tag: String, force: Boolean) {
-        _war.value = Load.Loading
+    private fun loadWar(tag: String, force: Boolean, silent: Boolean = false) {
+        // a silent refresh keeps the old war data on screen until the new data arrives
+        val keep = silent && _war.value is Load.Success
+        if (keep) silentStart() else _war.value = Load.Loading
         viewModelScope.launch {
-            _war.value = try {
-                Load.Success(cached("war:$tag", force) {
-                    computeWarData(api.getRaceLog("%23$tag", 10), "#$tag")
-                })
-            } catch (e: HttpException) {
-                Load.Error("War log unavailable (${e.code()}).")
-            } catch (e: Exception) {
-                Load.Error("War log could not be loaded.")
+            try {
+                val result: Load<WarData> = try {
+                    Load.Success(cached("war:$tag", force) {
+                        computeWarData(api.getRaceLog("%23$tag", 10), "#$tag")
+                    })
+                } catch (e: HttpException) {
+                    Load.Error("War log unavailable (${e.code()}).")
+                } catch (e: Exception) {
+                    Load.Error("War log could not be loaded.")
+                }
+                if (!(keep && result is Load.Error)) _war.value = result
+            } finally {
+                if (keep) silentDone()
             }
         }
     }
@@ -420,28 +448,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return v
     }
 
+    private fun silentStart() {
+        silentPending++
+        refreshing = true
+    }
+
+    private fun silentDone() {
+        silentPending = (silentPending - 1).coerceAtLeast(0)
+        if (silentPending == 0) refreshing = false
+    }
+
+    /**
+     * silent = true (pull-to-refresh): if data is already shown it stays on screen while the new data loads,
+     * and a failed refresh only shows a message instead of replacing the page with an error.
+     */
     private fun <T : Any> load(
         target: MutableStateFlow<Load<T>>,
         what: String,
         key: String,
         force: Boolean,
+        silent: Boolean = false,
         call: suspend () -> T
     ) {
-        target.value = Load.Loading
+        val keep = silent && target.value is Load.Success
+        if (keep) silentStart() else target.value = Load.Loading
         viewModelScope.launch {
-            target.value = try {
-                Load.Success(cached(key, force, call))
-            } catch (e: HttpException) {
-                Load.Error(
-                    when (e.code()) {
-                        404 -> "$what not found. Check the tag."
-                        403 -> "API key rejected (check key / allowed IP)."
-                        429 -> "Too many requests. Try again shortly."
-                        else -> "Server error (${e.code()})"
-                    }
-                )
-            } catch (e: Exception) {
-                Load.Error("Network error. Check your connection.")
+            try {
+                val result: Load<T> = try {
+                    Load.Success(cached(key, force, call))
+                } catch (e: HttpException) {
+                    Load.Error(
+                        when (e.code()) {
+                            404 -> "$what not found. Check the tag."
+                            403 -> "API key rejected (check key / allowed IP)."
+                            429 -> "Too many requests. Try again shortly."
+                            else -> "Server error (${e.code()})"
+                        }
+                    )
+                } catch (e: Exception) {
+                    Load.Error("Network error. Check your connection.")
+                }
+                if (keep && result is Load.Error) {
+                    toast = "Could not refresh: " + result.message
+                } else {
+                    target.value = result
+                }
+            } finally {
+                if (keep) silentDone()
             }
         }
     }

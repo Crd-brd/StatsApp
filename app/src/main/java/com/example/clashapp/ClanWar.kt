@@ -49,7 +49,7 @@ private fun LiveRaceCard(live: Load<CurrentRace>, clanTag: String, onRefresh: ()
             }
             when (live) {
                 Load.Idle -> Muted("Loading live war data\u2026")
-                Load.Loading -> CircularProgressIndicator(Modifier.size(24.dp))
+                Load.Loading -> BoxLoader(size = 30.dp)
                 is Load.Error -> Text(live.message, color = MaterialTheme.colorScheme.error)
                 is Load.Success -> LiveBody(live.data, clanTag)
             }

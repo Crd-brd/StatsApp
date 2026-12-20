@@ -67,7 +67,7 @@ private fun SettingsMain(vm: MainViewModel) {
             when (u) {
                 UpdateUi.Idle -> Muted("Check GitHub for a newer version of StatsApp.", 11)
                 UpdateUi.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    BoxLoader(size = 26.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("Checking\u2026")
                 }

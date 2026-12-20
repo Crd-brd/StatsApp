@@ -79,17 +79,23 @@ fun PlayerTab(vm: MainViewModel) {
                 )
             }
         ) { pad ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Spacer(Modifier.height(pad.calculateTopPadding()))
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    when (val s = state) {
-                        Load.Idle -> {}
-                        Load.Loading -> Box(
-                            Modifier.fillMaxWidth().padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) { CircularProgressIndicator() }
-                        is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
-                        is Load.Success -> PlayerContent(s.data, vm)
+            PullRefresh(
+                refreshing = vm.refreshing,
+                onRefresh = { vm.pullRefreshPlayer() },
+                topInset = pad.calculateTopPadding()
+            ) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(pad.calculateTopPadding()))
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (val s = state) {
+                            Load.Idle -> {}
+                            Load.Loading -> Box(
+                                Modifier.fillMaxWidth().padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) { BoxLoader(size = 44.dp) }
+                            is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
+                            is Load.Success -> PlayerContent(s.data, vm)
+                        }
                     }
                 }
             }
