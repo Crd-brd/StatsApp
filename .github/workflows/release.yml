@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version number, e.g. 1.0.0"
+        description: "Version number, e.g. 1.1.0"
         required: true
-        default: "1.0.0"
+        default: "1.1.0"
  
 permissions:
   contents: write
@@ -53,7 +53,12 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "StatsApp-$VERSION.apk"
-          gh release create "v$VERSION" "StatsApp-$VERSION.apk" \
-            --title "StatsApp $VERSION" \
-            --notes "StatsApp $VERSION. Download the APK below and install it."
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            # same version again: replace the APK on the existing release
+            gh release upload "v$VERSION" "StatsApp-$VERSION.apk" --clobber
+          else
+            gh release create "v$VERSION" "StatsApp-$VERSION.apk" \
+              --title "StatsApp $VERSION" \
+              --notes "StatsApp $VERSION. Download the APK below and install it."
+          fi
  
