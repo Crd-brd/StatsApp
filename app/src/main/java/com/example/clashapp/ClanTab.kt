@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 
 @Composable
 fun ClanTab(vm: MainViewModel) {
@@ -127,15 +128,20 @@ fun ClanTab(vm: MainViewModel) {
 private fun ClanHeader(c: Clan, vm: MainViewModel) {
     Column {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    c.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+            val badge = c.badgeUrls?.large ?: c.badgeUrls?.medium ?: c.badgeUrls?.small
+            if (badge != null) {
+                AsyncImage(model = badge, contentDescription = c.name, modifier = Modifier.size(72.dp))
+            } else {
+                Box(
+                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        c.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

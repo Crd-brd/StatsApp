@@ -13,6 +13,9 @@ interface ClashApi {
     @GET("players/{tag}")
     suspend fun getPlayer(@Path("tag", encoded = true) tag: String): Player
 
+    @GET("players/{tag}/battlelog")
+    suspend fun getBattleLog(@Path("tag", encoded = true) tag: String): List<Battle>
+
     @GET("clans/{tag}")
     suspend fun getClan(@Path("tag", encoded = true) tag: String): Clan
 

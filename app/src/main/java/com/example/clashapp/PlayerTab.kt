@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -14,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,8 +23,6 @@ import coil.compose.AsyncImage
 
 // ---------------------------------------------------------------- explanations shown by the (i) buttons
 
-private const val TIP_LEVEL =
-    "King level (experience level). It goes up as you earn experience by upgrading cards and playing."
 private const val TIP_TROPHIES =
     "Your current trophies. The bar shows how close you are to your personal best."
 private const val TIP_WINLOSS =
@@ -34,7 +32,7 @@ private const val TIP_3CROWN =
 private const val TIP_WARDAY =
     "War day wins is an OLD record from Clan Wars 1, the earlier clan war mode. " +
         "The current mode is Clan Wars 2 (river races), and its battles are not added to this number, " +
-        "so it usually stays the same. For current war results open the clan and check the War and Analytics pages."
+        "so it usually stays the same. For current war results open War details below."
 private const val TIP_CHALLENGE =
     "The most wins you have reached in a single challenge run (for example 12 wins in a Grand Challenge)."
 private const val TIP_STARS =
@@ -43,10 +41,14 @@ private const val TIP_STARS =
 private const val TIP_ACTIVITY =
     "Donated and received count cards in the current donation week, which resets every week. " +
         "Total donated is the all-time number."
-private const val TIP_FAVOURITE = "The card this player picked as their favourite in the game."
+private const val TIP_FAVOURITE = "The card this player uses the most. Its art is also shown behind the name."
 private const val TIP_DECK =
     "The 8 cards currently in the player's battle deck. Average elixir is the mean elixir cost of the 8 cards. " +
-        "Card levels come straight from the Clash Royale API and can differ from the in-game number for rarer cards."
+        "Card levels are the in-game levels."
+private const val TIP_YEARS =
+    "The Years Played badge the player has earned. It grows by one level for every year since the account was created."
+private const val TIP_DETAILS =
+    "More numbers about this player: records, clan activity and, when opened, Clan Wars 2 results from the clan's war log."
 
 @Composable
 fun PlayerTab(vm: MainViewModel) {
@@ -105,59 +107,11 @@ fun PlayerTab(vm: MainViewModel) {
 
 @Composable
 private fun PlayerContent(p: Player, vm: MainViewModel) {
-    val ex = LocalExtras.current
     val accent = MaterialTheme.colorScheme.primary
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val showInfo: (String, String) -> Unit = { title, text -> info = title to text }
 
-    // ---------- hero ----------
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(ex.card))
-            .padding(18.dp)
-    ) {
-        CompositionLocalProvider(LocalContentColor provides ex.onCard) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .background(ex.onCard)
-                        .clickable { info = "King level" to TIP_LEVEL },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "${p.expLevel}", fontSize = 34.sp, fontWeight = FontWeight.Black,
-                        color = ex.card.first()
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(p.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(p.tag, color = ex.onCard.copy(alpha = 0.65f))
-                val sub = listOfNotNull(p.role?.let { roleLabel(it) }, p.arena?.name).joinToString("  \u2022  ")
-                if (sub.isNotEmpty()) {
-                    Text(sub, fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.8f))
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(Ico.Trophy, iconSize = 30.dp, tint = ex.onCard, filled = true)
-                    Spacer(Modifier.width(8.dp))
-                    Text("${p.trophies}", fontSize = 34.sp, fontWeight = FontWeight.Black)
-                    InfoDot { info = "Trophies" to TIP_TROPHIES }
-                }
-                val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
-                LinearProgressIndicator(
-                    progress = { frac },
-                    modifier = Modifier.fillMaxWidth(0.7f).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = ex.onCard,
-                    trackColor = ex.onCard.copy(alpha = 0.25f)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("Best ${p.bestTrophies}", fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.75f))
-            }
-        }
-    }
+    PlayerHero(p, showInfo)
 
     // ---------- actions ----------
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -178,7 +132,12 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                val badge = c.badgeUrls?.medium ?: c.badgeUrls?.small ?: c.badgeUrls?.large
+                if (badge != null) {
+                    AsyncImage(model = badge, contentDescription = c.name, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
                     Muted("Clan", 11)
                     Text(c.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
@@ -193,7 +152,7 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
 
     // ---------- win / loss ----------
     Panel {
-        PanelHeader("Battle record") { info = "Battle record" to TIP_WINLOSS }
+        PanelHeader("Battle record") { showInfo("Battle record", TIP_WINLOSS) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("${p.wins} wins", fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E))
             Text("${p.losses} losses", fontWeight = FontWeight.SemiBold, color = Color(0xFFEF4444))
@@ -206,47 +165,14 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
         Muted("Win rate $rate  \u2022  ${p.battleCount} battles")
     }
 
-    // ---------- stat tiles (tap for an explanation) ----------
-    val tiles = listOf(
-        Triple("3-crown wins", "${p.threeCrownWins}", TIP_3CROWN),
-        Triple("War day wins (old)", "${p.warDayWins}", TIP_WARDAY),
-        Triple("Best challenge", "${p.challengeMaxWins} wins", TIP_CHALLENGE),
-        Triple("Star points", "${p.starPoints}", TIP_STARS)
-    )
-    tiles.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEach { (label, value, tip) ->
-                StatTile(label, value, Modifier.weight(1f)) { info = label to tip }
-            }
-        }
-    }
-
-    // ---------- donations + favourite ----------
-    Panel {
-        PanelHeader("Clan activity") { info = "Clan activity" to TIP_ACTIVITY }
-        InfoRow("Donated this week", "${p.donations}")
-        InfoRow("Received this week", "${p.donationsReceived}")
-        InfoRow("Total donated", "${p.totalDonations}")
-        val fav = p.currentFavouriteCard
-        if (fav?.name != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = fav.iconUrls?.medium, contentDescription = fav.name,
-                    modifier = Modifier.size(36.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Muted("Favourite card", 11)
-                    Text(fav.name, fontWeight = FontWeight.SemiBold)
-                }
-                InfoDot { info = "Favourite card" to TIP_FAVOURITE }
-            }
-        }
-    }
+    DetailsPanel(p, vm, showInfo)
 
     // ---------- deck (collapsed by default, small icons) ----------
     val deck = p.currentDeck.orEmpty()
-    if (deck.isNotEmpty()) DeckPanel(deck) { info = "Current deck" to TIP_DECK }
+    if (deck.isNotEmpty()) DeckPanel(deck) { showInfo("Current deck", TIP_DECK) }
+
+    RecentBattlesPanel(p, vm, showInfo)
+    CardsPanel(p, vm, showInfo)
 
     info?.let { (title, text) ->
         AlertDialog(
@@ -258,12 +184,161 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
     }
 }
 
+// ---------------------------------------------------------------- hero
+
+@Composable
+private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
+    val ex = LocalExtras.current
+    val fav = p.currentFavouriteCard
+    val art = fav?.iconUrls?.medium
+    val years = p.badges.orEmpty().firstOrNull { it.name?.lowercase()?.contains("yearsplayed") == true }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 230.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(ex.card))
+    ) {
+        // art of the most used card behind the name; it fades out towards the bottom
+        if (art != null) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                alpha = 0.55f,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.35f),
+                        0.45f to Color.Black.copy(alpha = 0.05f),
+                        0.85f to ex.card.last().copy(alpha = 0.9f),
+                        1f to ex.card.last()
+                    )
+                )
+        )
+
+        CompositionLocalProvider(LocalContentColor provides ex.onCard) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(Modifier.height(6.dp))
+                Text(p.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(p.tag, color = ex.onCard.copy(alpha = 0.75f))
+                if (years != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable { onInfo("Years played", TIP_YEARS) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (years.iconUrls?.large != null) {
+                            AsyncImage(model = years.iconUrls.large, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            if (years.level == 1) "1 year played" else "${years.level} years played",
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                        )
+                    }
+                }
+                val sub = listOfNotNull(p.role?.let { roleLabel(it) }, p.arena?.name).joinToString("  \u2022  ")
+                if (sub.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(sub, fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.85f))
+                }
+                Spacer(Modifier.height(22.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(Ico.Trophy, iconSize = 30.dp, tint = ex.onCard, filled = true)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${p.trophies}", fontSize = 34.sp, fontWeight = FontWeight.Black)
+                    InfoDot { onInfo("Trophies", TIP_TROPHIES) }
+                }
+                val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
+                LinearProgressIndicator(
+                    progress = { frac },
+                    modifier = Modifier.fillMaxWidth(0.7f).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = ex.onCard,
+                    trackColor = ex.onCard.copy(alpha = 0.25f)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("Best ${p.bestTrophies}", fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.8f))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- details (collapsible)
+
+@Composable
+private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) -> Unit) {
+    val open = vm.detailsOpen
+    Panel {
+        CollapseHeader(
+            title = "Player details",
+            open = open,
+            onToggle = { vm.detailsOpen = !vm.detailsOpen },
+            subtitle = "Records, clan activity and war details",
+            onInfo = { onInfo("Player details", TIP_DETAILS) }
+        )
+        if (open) {
+            val tiles = listOf(
+                Triple("3-crown wins", "${p.threeCrownWins}", TIP_3CROWN),
+                Triple("War day wins (old)", "${p.warDayWins}", TIP_WARDAY),
+                Triple("Best challenge", "${p.challengeMaxWins} wins", TIP_CHALLENGE),
+                Triple("Star points", "${p.starPoints}", TIP_STARS)
+            )
+            tiles.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (label, value, tip) ->
+                        StatTile(label, value, Modifier.weight(1f)) { onInfo(label, tip) }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+            PanelHeader("Clan activity") { onInfo("Clan activity", TIP_ACTIVITY) }
+            InfoRow("Donated this week", "${p.donations}")
+            InfoRow("Received this week", "${p.donationsReceived}")
+            InfoRow("Total donated", "${p.totalDonations}")
+            val fav = p.currentFavouriteCard
+            if (fav?.name != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(
+                        model = fav.iconUrls?.medium, contentDescription = fav.name,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Muted("Favourite card (most used)", 11)
+                        Text(fav.name, fontWeight = FontWeight.SemiBold)
+                    }
+                    InfoDot { onInfo("Favourite card", TIP_FAVOURITE) }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            WarDetailsSection(p, vm)
+        }
+    }
+}
+
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, onInfo: () -> Unit) {
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .clickable(onClick = onInfo)
             .padding(14.dp)
     ) {
@@ -274,6 +349,8 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
         Muted(label, 12)
     }
 }
+
+// ---------------------------------------------------------------- deck
 
 @Composable
 private fun DeckPanel(deck: List<Card>, onInfo: () -> Unit) {

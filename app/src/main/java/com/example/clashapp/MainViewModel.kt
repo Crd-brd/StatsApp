@@ -55,6 +55,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showExit by mutableStateOf(false)
     var settingsSub by mutableIntStateOf(0)          // 0 = settings, 1 = libraries & credits
 
+    // profile sections
+    var detailsOpen by mutableStateOf(true)
+    var warDetailsOpen by mutableStateOf(false)
+    var battlesOpen by mutableStateOf(false)
+    var cardsOpen by mutableStateOf(false)
+    var cardsTab by mutableIntStateOf(0)            // 0 = my cards, 1 = opponents' cards
+    var cardsSort by mutableIntStateOf(0)           // 0 = usage, 1 = win rate, 2 = level
+    var showAllBattles by mutableStateOf(false)
+    var showAllCards by mutableStateOf(false)
+    var expandedBattle by mutableStateOf<String?>(null)
+
     // pull-to-refresh: true while a refresh that keeps the current page on screen is running
     var refreshing by mutableStateOf(false)
         private set
@@ -94,6 +105,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _live = MutableStateFlow<Load<CurrentRace>>(Load.Idle)
     val live: StateFlow<Load<CurrentRace>> = _live
+
+    private val _battles = MutableStateFlow<Load<List<Battle>>>(Load.Idle)
+    val battles: StateFlow<Load<List<Battle>>> = _battles
+    private var battlesTag: String? = null
+
+    private val _playerWar = MutableStateFlow<Load<PlayerWar>>(Load.Idle)
+    val playerWar: StateFlow<Load<PlayerWar>> = _playerWar
+    private var playerWarTag: String? = null
 
     private val _history = MutableStateFlow<List<Snapshot>>(emptyList())
     val history: StateFlow<List<Snapshot>> = _history
@@ -170,6 +189,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tag = cleanTag(playerInput)
         if (tag.isEmpty()) { _player.value = Load.Error("Enter a player tag"); return }
         curPlayer = "#$tag"
+        if (!silent) {
+            battlesTag = null
+            playerWarTag = null
+            _battles.value = Load.Idle
+            _playerWar.value = Load.Idle
+            expandedBattle = null
+            showAllBattles = false
+            showAllCards = false
+        }
         load(_player, "Player", "p:$tag", force, silent) { api.getPlayer("%23$tag") }
     }
 
@@ -178,6 +206,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = curPlayer ?: return
         playerInput = t
         runPlayerSearch(force = true, silent = true)
+        if (battlesOpen || cardsOpen) loadBattles(force = true, silent = true)
+        if (warDetailsOpen) loadPlayerWar(force = true, silent = true)
+    }
+
+    /** Recent battles of the shown player (also used for the card statistics). Loaded when a section is opened. */
+    fun loadBattles(force: Boolean = false, silent: Boolean = false) {
+        val full = curPlayer ?: return
+        val state = _battles.value
+        if (!force && same(battlesTag, full) && state !is Load.Idle && state !is Load.Error) return
+        battlesTag = full
+        val tag = full.removePrefix("#")
+        load(_battles, "Battles", "b:$tag", force, silent) { api.getBattleLog("%23$tag") }
+    }
+
+    /** Clan Wars 2 results of the shown player, from their clan's war log. */
+    fun loadPlayerWar(force: Boolean = false, silent: Boolean = false) {
+        val p = _player.value.dataOrNull() ?: return
+        if (!force && same(playerWarTag, p.tag) && _playerWar.value is Load.Success) return
+        playerWarTag = p.tag
+        val clanTag = p.clan?.tag
+        if (clanTag == null) {
+            _playerWar.value = Load.Success(PlayerWar(null, emptyList(), emptyList(), null, null))
+            return
+        }
+        val ct = clanTag.removePrefix("#")
+        val keep = silent && _playerWar.value is Load.Success
+        if (!keep) _playerWar.value = Load.Loading
+        viewModelScope.launch {
+            val result: Load<PlayerWar> = try {
+                val war = cached("war:$ct", force) { computeWarData(api.getRaceLog("%23$ct", 10), clanTag) }
+                val live = try {
+                    cached("live:$ct", force) { api.getCurrentRace("%23$ct") }
+                } catch (e: Exception) {
+                    null
+                }
+                val mine = live?.clan?.participants.orEmpty().firstOrNull { it.tag.equals(p.tag, ignoreCase = true) }
+                Load.Success(
+                    PlayerWar(p.clan?.name, war.weeks, war.memberWeeks[p.tag].orEmpty(), mine, live?.periodType)
+                )
+            } catch (e: HttpException) {
+                Load.Error("War data unavailable (${e.code()})")
+            } catch (e: Exception) {
+                Load.Error("War data could not be loaded")
+            }
+            if (!(keep && result is Load.Error)) _playerWar.value = result
+        }
     }
 
     /** Pull-to-refresh on the clan page: reloads clan, war log and live war without replacing the page. */

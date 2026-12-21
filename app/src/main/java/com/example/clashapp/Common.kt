@@ -308,6 +308,28 @@ fun InfoDot(onClick: () -> Unit) {
     }
 }
 
+/** Panel title that folds the panel open and closed. */
+@Composable
+fun CollapseHeader(
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    subtitle: String? = null,
+    onInfo: (() -> Unit)? = null
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            PanelTitle(title)
+            if (subtitle != null) Muted(subtitle, 11)
+        }
+        if (onInfo != null) InfoDot(onInfo)
+        AppIcon(if (open) Ico.ChevronUp else Ico.ChevronDown, iconSize = 22.dp)
+    }
+}
+
 @Composable
 fun PanelHeader(title: String, onInfo: (() -> Unit)? = null) {
     Row(

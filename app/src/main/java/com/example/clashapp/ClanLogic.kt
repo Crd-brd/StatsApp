@@ -401,14 +401,14 @@ fun roleSummaries(all: List<MemberView>): List<RoleSummary> {
 fun weekLabel(w: WeekSummary): String = "${w.season}-${w.section + 1}"
 
 /** In-game card level. The API numbers every rarity from 1; rares start at 3, epics 6, legendaries 9, champions 11. */
-fun cardLevel(c: Card): Int {
-    val offset = when (c.rarity?.lowercase()) {
+fun cardLevel(level: Int, maxLevel: Int, rarity: String?): Int {
+    val offset = when (rarity?.lowercase()) {
         "common" -> 0
         "rare" -> 2
         "epic" -> 5
         "legendary" -> 8
         "champion" -> 10
-        else -> when (c.maxLevel) {          // rarity missing: infer it from the maximum level
+        else -> when (maxLevel) {            // rarity missing: infer it from the maximum level
             16 -> 0
             14 -> 2
             11 -> 5
@@ -417,5 +417,7 @@ fun cardLevel(c: Card): Int {
             else -> 0
         }
     }
-    return c.level + offset
+    return level + offset
 }
+
+fun cardLevel(c: Card): Int = cardLevel(c.level, c.maxLevel, c.rarity)

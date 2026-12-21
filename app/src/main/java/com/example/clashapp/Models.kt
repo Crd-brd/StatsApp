@@ -20,11 +20,17 @@ data class Player(
     val arena: Arena?,
     val clan: ClanInfo?,
     val currentFavouriteCard: FavCard?,
-    val currentDeck: List<Card>?
+    val currentDeck: List<Card>?,
+    val cards: List<Card>?,
+    val badges: List<Badge>?
 )
 
 data class Arena(val name: String?)
-data class ClanInfo(val tag: String, val name: String)
+data class BadgeUrls(val small: String?, val medium: String?, val large: String?)
+data class ClanInfo(val tag: String, val name: String, val badgeUrls: BadgeUrls?)
+
+data class Badge(val name: String?, val level: Int, val maxLevel: Int, val progress: Int, val iconUrls: BadgeIcons?)
+data class BadgeIcons(val large: String?)
 data class FavCard(val name: String?, val iconUrls: IconUrls?)
 
 data class Card(
@@ -48,6 +54,7 @@ data class Clan(
     val donationsPerWeek: Int,
     val members: Int,
     val location: Location?,
+    val badgeUrls: BadgeUrls?,
     val memberList: List<ClanMember>?
 )
 data class Location(val name: String?)
@@ -99,4 +106,30 @@ data class LiveParticipant(
     val boatAttacks: Int,
     val decksUsed: Int,
     val decksUsedToday: Int
+)
+
+// ---- Battle log ----
+data class Battle(
+    val type: String?,
+    val battleTime: String?,
+    val gameMode: GameMode?,
+    val team: List<BattleSide>?,
+    val opponent: List<BattleSide>?
+)
+data class GameMode(val name: String?)
+data class BattleSide(
+    val tag: String?,
+    val name: String?,
+    val startingTrophies: Int?,
+    val trophyChange: Int?,
+    val crowns: Int,
+    val cards: List<BattleCard>?
+)
+data class BattleCard(
+    val name: String?,
+    val level: Int,
+    val maxLevel: Int,
+    val elixirCost: Int?,
+    val rarity: String?,
+    val iconUrls: IconUrls?
 )
