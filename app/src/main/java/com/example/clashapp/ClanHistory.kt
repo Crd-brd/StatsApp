@@ -82,8 +82,12 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
         PanelTitle("Member trend")
         var open by remember { mutableStateOf(false) }
         val members = clan.memberList.orEmpty()
-        val selTag = vm.trendTag ?: members.firstOrNull()?.tag
-        val selName = members.firstOrNull { it.tag == selTag }?.name ?: "Select member"
+        val selTag = vm.trendTag ?: TREND_ALL
+        val selName = if (selTag == TREND_ALL) {
+            "All players (combined)"
+        } else {
+            members.firstOrNull { it.tag == selTag }?.name ?: "Select member"
+        }
 
         Box {
             OutlinedButton(onClick = { open = true }) {
@@ -92,6 +96,13 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
                 AppIcon(Ico.ChevronDown, iconSize = 16.dp)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(
+                    text = { Text("All players (combined)", fontWeight = FontWeight.Bold) },
+                    onClick = {
+                        vm.trendTag = TREND_ALL
+                        open = false
+                    }
+                )
                 members.sortedBy { it.name.lowercase() }.forEach { mem ->
                     DropdownMenuItem(
                         text = { Text(mem.name) },
@@ -112,12 +123,24 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
                 )
             }
         }
-        val series = if (selTag == null) emptyList() else memberSeries(hist, selTag, vm.trendMetric).takeLast(12)
+        val series = memberSeries(hist, selTag, vm.trendMetric).takeLast(12)
         if (series.size < 2) {
-            Muted("Not enough saved data for this member and metric.")
+            Muted("Not enough saved data for this selection and metric.")
         } else {
-            BarChart(series.map { it.second }, series.map { fmtShort(it.first) }, fromMin = vm.trendMetric == 0)
-            if (vm.trendMetric == 1) Muted("Donations reset weekly, so bars show the weekly total so far at each save.", 11)
+            LineChart(series.map { it.second }, series.map { fmtShort(it.first) })
+            val first = series.first()
+            val last = series.last()
+            val d = last.second - first.second
+            Muted(
+                "Latest ${last.second}  \u2022  " + (if (d >= 0) "+" else "") + "$d since ${fmtShort(first.first)}",
+                11
+            )
+            if (selTag == TREND_ALL) {
+                Muted("Combined = the sum of every saved member at each snapshot, so members joining or leaving change it.", 11)
+            }
+            if (vm.trendMetric == 1) {
+                Muted("Donations reset weekly, so the line shows the weekly total so far at each save.", 11)
+            }
         }
     }
 }

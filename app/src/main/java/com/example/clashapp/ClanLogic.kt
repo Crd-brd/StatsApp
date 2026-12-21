@@ -10,8 +10,7 @@ enum class SortKey(val label: String) {
     TROPHIES("Trophies"),
     DONATED("Donated"),
     RECEIVED("Received"),
-    WAR("War (5 wk)"),
-    MVP("MVP score")
+    WAR("War (5 wk)")
 }
 
 data class WarStats(val fame: Int, val decks: Int, val weeks: Int)
@@ -185,7 +184,6 @@ fun sortMembers(list: List<MemberView>, key: SortKey): List<MemberView> = when (
     SortKey.DONATED -> list.sortedWith(compareByDescending<MemberView> { it.m.donations }.then(byClanRank))
     SortKey.RECEIVED -> list.sortedWith(compareByDescending<MemberView> { it.m.donationsReceived }.then(byClanRank))
     SortKey.WAR -> list.sortedWith(compareByDescending<MemberView> { it.warFame }.then(byClanRank))
-    SortKey.MVP -> list.sortedWith(compareByDescending<MemberView> { it.mvpScore }.then(byClanRank))
 }
 
 /** Best member by a number; on a tie the one ranked higher in the clan wins. */
@@ -198,7 +196,6 @@ fun metricFor(v: MemberView, key: SortKey): Pair<String, String> = when (key) {
     SortKey.DONATED -> "${v.m.donations}" to "donated"
     SortKey.RECEIVED -> "${v.m.donationsReceived}" to "received"
     SortKey.WAR -> "${v.warFame}" to "war fame"
-    SortKey.MVP -> "${v.mvpScore}" to "MVP score"
 }
 
 // ------------------------------------------------------------------ copy text
@@ -338,17 +335,67 @@ fun makeSnapshot(clan: Clan, war: WarData?, s: Settings, now: Long): Snapshot {
     )
 }
 
+/** Pass this as the player tag to get the combined numbers of all saved members. */
+const val TREND_ALL = "*"
+
+/** Clan page numbers (the MVP ranking is page 5 but is shown second in the tab row). */
+const val PAGE_MVP = 5
+
 /** metric: 0 = trophies, 1 = donated, 2 = war fame. Returns (time, value) pairs. */
 fun memberSeries(snaps: List<Snapshot>, tag: String, metric: Int): List<Pair<Long, Int>> =
     snaps.mapNotNull { snap ->
-        val m = snap.members.orEmpty().firstOrNull { it.tag == tag } ?: return@mapNotNull null
-        val v = when (metric) {
+        val members = snap.members.orEmpty()
+        fun pick(m: SnapMember): Int? = when (metric) {
             0 -> m.trophies
             1 -> m.donations
             else -> m.warFame
-        } ?: return@mapNotNull null
-        snap.time to v
+        }
+        if (tag == TREND_ALL) {
+            val values = members.mapNotNull { pick(it) }
+            if (values.isEmpty()) null else snap.time to values.sum()
+        } else {
+            val m = members.firstOrNull { it.tag == tag } ?: return@mapNotNull null
+            val v = pick(m) ?: return@mapNotNull null
+            snap.time to v
+        }
     }
+
+/** Everyone ranked by MVP score; ties go to the higher clan rank. */
+fun rankByMvp(list: List<MemberView>): List<MemberView> =
+    list.sortedWith(compareByDescending<MemberView> { it.mvpScore }.then(byClanRank))
+
+// ------------------------------------------------------------------ roles
+
+fun roleRank(role: String?): Int = when (role) {
+    "leader" -> 0
+    "coLeader" -> 1
+    "elder" -> 2
+    else -> 3
+}
+
+data class RoleSummary(
+    val label: String,
+    val count: Int,
+    val avgMvp: Int,
+    val avgDonated: Int,
+    val avgWar: Int,
+    val avgTrophies: Int
+)
+
+fun roleSummaries(all: List<MemberView>): List<RoleSummary> {
+    val order = listOf(0 to "Leader", 1 to "Co-leaders", 2 to "Elders", 3 to "Members")
+    return order.mapNotNull { (rank, label) ->
+        val g = all.filter { roleRank(it.m.role) == rank }
+        if (g.isEmpty()) null else RoleSummary(
+            label = label,
+            count = g.size,
+            avgMvp = g.sumOf { it.mvpScore } / g.size,
+            avgDonated = g.sumOf { it.m.donations } / g.size,
+            avgWar = g.sumOf { it.warFame } / g.size,
+            avgTrophies = g.sumOf { it.m.trophies } / g.size
+        )
+    }
+}
 
 /** "Season-Week" label (e.g. 134-2). Weeks restart every season, so the season is part of the label. */
 fun weekLabel(w: WeekSummary): String = "${w.season}-${w.section + 1}"

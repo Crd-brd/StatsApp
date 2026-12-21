@@ -102,12 +102,13 @@ fun ClanTab(vm: MainViewModel) {
                             item { PageTabs(vm) }
                             when (vm.clanPage) {
                                 0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
-                                1 -> warItems(liveState, war, c.tag) {
+                                PAGE_MVP -> mvpItems(vm, all, war != null, donTotals != null)
+                                1 -> warItems(liveState, war, c.tag, onOpenClan = { vm.openClan(it) }) {
                                     vm.clanInput = c.tag
                                     vm.loadLive(force = true)
                                 }
                                 2 -> {
-                                    if (analytics != null) analyticsItems(vm, c, war, analytics, hist)
+                                    if (analytics != null) analyticsItems(vm, c, war, analytics, hist, all)
                                 }
                                 3 -> historyItems(vm, c, hist)
                                 else -> copyItems(vm, sorted, war != null)
@@ -199,15 +200,16 @@ private fun ClanStats(c: Clan) {
 
 @Composable
 private fun PageTabs(vm: MainViewModel) {
+    val pages = listOf(0 to "Overview", PAGE_MVP to "MVP", 1 to "War", 2 to "Analytics", 3 to "History", 4 to "Copy")
     ScrollableTabRow(
-        selectedTabIndex = vm.clanPage,
+        selectedTabIndex = pages.indexOfFirst { it.first == vm.clanPage }.coerceAtLeast(0),
         edgePadding = 8.dp,
         containerColor = MaterialTheme.colorScheme.background
     ) {
-        listOf("Overview", "War", "Analytics", "History", "Copy").forEachIndexed { i, title ->
+        pages.forEach { (id, title) ->
             Tab(
-                selected = vm.clanPage == i,
-                onClick = { vm.clanPage = i },
+                selected = vm.clanPage == id,
+                onClick = { vm.clanPage = id },
                 text = { Text(title) }
             )
         }
@@ -225,7 +227,13 @@ private fun LazyListScope.overviewItems(
     warState: Load<WarData>
 ) {
     item { WarNote(warState, hasHist) }
-    item { TopPerformers(all, hasWar, hasHist) { vm.openPlayer(it) } }
+    item {
+        TopPerformers(
+            all, hasWar, hasHist,
+            onOpen = { vm.openPlayer(it) },
+            onOpenMvp = { vm.openClanPage(PAGE_MVP) }
+        )
+    }
     item { SortChips(vm) }
     item {
         Text(
@@ -272,7 +280,8 @@ private fun TopPerformers(
     all: List<MemberView>,
     hasWar: Boolean,
     hasHist: Boolean,
-    onOpen: (String) -> Unit
+    onOpen: (String) -> Unit,
+    onOpenMvp: () -> Unit
 ) {
     if (all.isEmpty()) return
     val mvp = topBy(all) { it.mvpScore } ?: return
@@ -288,7 +297,7 @@ private fun TopPerformers(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF059669))))
-                .clickable { onOpen(mvp.m.tag) }
+                .clickable { onOpenMvp() }
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -320,6 +329,14 @@ private fun TopPerformers(
                 else "Score = $src only (war log unavailable)",
                 fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f)
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "See the full MVP ranking", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+                Spacer(Modifier.width(2.dp))
+                AppIcon(Ico.ChevronRight, iconSize = 14.dp, tint = Color.White.copy(alpha = 0.9f))
+            }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,16 +28,22 @@ internal fun LazyListScope.warItems(
     live: Load<CurrentRace>,
     war: WarData?,
     clanTag: String,
+    onOpenClan: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
-    item { LiveRaceCard(live, clanTag, onRefresh) }
+    item { LiveRaceCard(live, clanTag, onOpenClan, onRefresh) }
     item { LiveParticipants(live) }
     item { PastWars(war) }
     item { Spacer(Modifier.height(16.dp)) }
 }
 
 @Composable
-private fun LiveRaceCard(live: Load<CurrentRace>, clanTag: String, onRefresh: () -> Unit) {
+private fun LiveRaceCard(
+    live: Load<CurrentRace>,
+    clanTag: String,
+    onOpenClan: (String) -> Unit,
+    onRefresh: () -> Unit
+) {
     Column(Modifier.padding(16.dp)) {
         Panel {
             Row(
@@ -51,14 +58,14 @@ private fun LiveRaceCard(live: Load<CurrentRace>, clanTag: String, onRefresh: ()
                 Load.Idle -> Muted("Loading live war data\u2026")
                 Load.Loading -> BoxLoader(size = 30.dp)
                 is Load.Error -> Text(live.message, color = MaterialTheme.colorScheme.error)
-                is Load.Success -> LiveBody(live.data, clanTag)
+                is Load.Success -> LiveBody(live.data, clanTag, onOpenClan)
             }
         }
     }
 }
 
 @Composable
-private fun LiveBody(r: CurrentRace, clanTag: String) {
+private fun LiveBody(r: CurrentRace, clanTag: String, onOpenClan: (String) -> Unit) {
     val clans = r.clans.orEmpty().sortedByDescending { it.fame }
     val mine = r.clan ?: clans.firstOrNull { it.tag.equals(clanTag, ignoreCase = true) }
     val rank = clans.indexOfFirst { it.tag.equals(clanTag, ignoreCase = true) } + 1
@@ -71,7 +78,7 @@ private fun LiveBody(r: CurrentRace, clanTag: String) {
     }
 
     if (clans.isNotEmpty()) {
-        Muted("Standings")
+        Muted("Standings  \u2022  tap another clan to see it")
         clans.forEachIndexed { i, c ->
             val isMine = c.tag.equals(clanTag, ignoreCase = true)
             Row(
@@ -79,14 +86,20 @@ private fun LiveBody(r: CurrentRace, clanTag: String) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable(enabled = !isMine && c.tag != null) { c.tag?.let(onOpenClan) }
                     .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "${i + 1}. ${c.name ?: "-"}", Modifier.weight(1f), maxLines = 1,
                     fontWeight = if (isMine) FontWeight.Bold else FontWeight.Normal
                 )
                 Text("${c.fame}", fontWeight = FontWeight.SemiBold)
+                if (!isMine) {
+                    Spacer(Modifier.width(4.dp))
+                    AppIcon(Ico.ChevronRight, iconSize = 16.dp, tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
@@ -194,10 +207,12 @@ internal fun LazyListScope.analyticsItems(
     clan: Clan,
     war: WarData?,
     a: Analytics,
-    hist: List<Snapshot>
+    hist: List<Snapshot>,
+    all: List<MemberView>
 ) {
     item { Column(Modifier.padding(16.dp)) { WarAnalytics(clan, war) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { WarHistoryTable(vm, clan, war) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { LeadershipAnalytics(all) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DonationAnalytics(a) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { ActivityAnalytics(a) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { TrophyAnalytics(a) } }
@@ -460,6 +475,110 @@ private fun FinishRow(weeks: List<WeekSummary>) {          // newest first
                     color = if (w.trophyChange >= 0) Color(0xFF22C55E) else Color(0xFFEF4444)
                 )
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- leaders, co-leaders, elders
+
+@Composable
+private fun LeadershipAnalytics(all: List<MemberView>) {
+    val roles = remember(all) { roleSummaries(all) }
+    val staff = remember(all) {
+        all.filter { roleRank(it.m.role) <= 2 }
+            .sortedWith(compareBy<MemberView> { roleRank(it.m.role) }.thenByDescending { it.mvpScore })
+    }
+    val now = remember(all) { System.currentTimeMillis() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Panel {
+            PanelTitle("Leadership")
+            if (staff.isEmpty()) {
+                Muted("No leader, co-leaders or elders found.")
+                return@Panel
+            }
+            RoleRow("Role", "#", "MVP", "Donated", "War", "Trophies", header = true)
+            roles.forEach { r ->
+                RoleRow(r.label, "${r.count}", "${r.avgMvp}", "${r.avgDonated}", "${r.avgWar}", "${r.avgTrophies}")
+            }
+            Muted("Average per person. MVP is out of 100, donated is this week, war is fame over the last 5 wars.", 10)
+
+            val rest = all.filter { roleRank(it.m.role) > 2 }
+            val staffAvg = staff.sumOf { it.mvpScore } / staff.size
+            InfoRow(
+                "Leadership average MVP",
+                "$staffAvg" + if (rest.isNotEmpty()) "  (members ${rest.sumOf { it.mvpScore } / rest.size})" else ""
+            )
+            staff.maxByOrNull { it.mvpScore }?.let { InfoRow("Best MVP in leadership", "${it.m.name} (${it.mvpScore})") }
+            val inactive = staff.filter { v ->
+                val t = parseApiTime(v.m.lastSeen)
+                t != null && (now - t) / 86_400_000L >= 7
+            }
+            InfoRow("Leadership inactive 7+ days", "${inactive.size}")
+            if (inactive.isNotEmpty()) Text(inactive.joinToString(", ") { it.m.name }, fontSize = 12.sp)
+        }
+
+        if (staff.isNotEmpty()) {
+            Panel {
+                PanelTitle("Leaders, co-leaders and elders")
+                staff.forEachIndexed { i, v ->
+                    if (i > 0) Spacer(Modifier.height(6.dp))
+                    StaffRow(v)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleRow(a: String, b: String, c: String, d: String, e: String, f: String, header: Boolean = false) {
+    val color = if (header) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val weight = if (header) FontWeight.Bold else FontWeight.Normal
+    Row(Modifier.fillMaxWidth()) {
+        Text(a, Modifier.weight(1.5f), fontSize = 11.sp, color = color, fontWeight = weight, maxLines = 1)
+        listOf(b, c, d, e, f).forEach {
+            Text(
+                it, Modifier.weight(1f), fontSize = 11.sp, color = color, fontWeight = weight,
+                textAlign = TextAlign.End, maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun StaffRow(v: MemberView) {
+    val m = v.m
+    val soft = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(m.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                roleLabel(m.role), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth((v.mvpScore / 100f).coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("MVP ${v.mvpScore}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconText(Ico.ArrowUp, "${m.donations}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+            IconText(Ico.Swords, "${v.warFame}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
+            Text("seen ${lastSeenText(m.lastSeen)}", fontSize = 11.sp, color = soft)
         }
     }
 }

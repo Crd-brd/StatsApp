@@ -1,5 +1,10 @@
 package com.example.clashapp
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -118,6 +123,78 @@ fun BarChart(
                         .background(color)
                 )
                 Text(labels.getOrElse(i) { "" }, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * Line chart in the same style as the bar charts: values above, a smooth-looking line with dots and a soft
+ * fill underneath, dates below. Points line up with the labels.
+ */
+@Composable
+fun LineChart(
+    values: List<Int>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary
+) {
+    val n = values.size
+    if (n < 2) return
+    val hi = values.max()
+    val lo = values.min()
+    val range = (hi - lo).coerceAtLeast(1)
+    val dotCenter = MaterialTheme.colorScheme.surface
+
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            values.forEach { v ->
+                Text(
+                    compact(v), Modifier.weight(1f), fontSize = 9.sp, maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().height(90.dp)) {
+            val w = size.width
+            val h = size.height
+            val padY = 8.dp.toPx()
+            fun px(i: Int) = w * (i + 0.5f) / n
+            fun py(v: Int) = if (hi == lo) h / 2f else padY + (h - 2 * padY) * (1f - (v - lo).toFloat() / range)
+
+            for (g in 0..2) {
+                val y = padY + (h - 2 * padY) * g / 2f
+                drawLine(color.copy(alpha = 0.12f), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+            }
+            val line = Path()
+            val fill = Path()
+            values.forEachIndexed { i, v ->
+                val x = px(i)
+                val y = py(v)
+                if (i == 0) {
+                    line.moveTo(x, y)
+                    fill.moveTo(x, h)
+                    fill.lineTo(x, y)
+                } else {
+                    line.lineTo(x, y)
+                    fill.lineTo(x, y)
+                }
+            }
+            fill.lineTo(px(n - 1), h)
+            fill.close()
+            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.32f), color.copy(alpha = 0f))))
+            drawPath(
+                line, color,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            values.forEachIndexed { i, v ->
+                drawCircle(color, 4.dp.toPx(), Offset(px(i), py(v)))
+                drawCircle(dotCenter, 1.8.dp.toPx(), Offset(px(i), py(v)))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            labels.forEach { l ->
+                Text(l, Modifier.weight(1f), fontSize = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
             }
         }
     }

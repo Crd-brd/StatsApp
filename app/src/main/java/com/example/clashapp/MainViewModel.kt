@@ -117,6 +117,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         while (backStack.size > 40) backStack.removeFirst()
     }
 
+    /** Opens another page of the clan tab; back returns to the page you came from. */
+    fun openClanPage(page: Int) {
+        if (page == clanPage) return
+        pushCurrent()
+        clanPage = page
+    }
+
     fun selectTab(i: Int) {
         if (i == tab) return
         pushCurrent()

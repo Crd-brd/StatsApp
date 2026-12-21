@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
 private const val LOOP_NANOS = 2_000_000_000L
 
 // the part of the original 680 x 320 drawing that is shown (a square around the box)
-private const val VIEW = 230f
-private const val VIEW_X = 225f
-private const val VIEW_Y = 63f
+private const val VIEW = 250f
+private const val VIEW_X = 215f
+private const val VIEW_Y = 43f
 
 private val C_BACK = Color(0xFF8F6030)
 private val C_FRONT = Color(0xFFC8935A)
