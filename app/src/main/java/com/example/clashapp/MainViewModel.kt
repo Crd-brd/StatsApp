@@ -2,7 +2,6 @@ package com.example.clashapp
 
 import android.app.Application
 import android.content.Context
-import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +73,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // app updates
     var updateUi by mutableStateOf<UpdateUi>(UpdateUi.Idle)
         private set
-    private var pendingApk: File? = null
 
     // copy page
     var selectedTags by mutableStateOf<Set<String>>(emptySet())
@@ -460,7 +458,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ app updates
 
     fun checkForUpdate() {
-        if (updateUi == UpdateUi.Checking || updateUi is UpdateUi.Downloading) return
+        if (updateUi == UpdateUi.Checking) return
         updateUi = UpdateUi.Checking
         viewModelScope.launch {
             updateUi = try {
@@ -472,9 +470,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     UpdateUi.Available(
                         version = tag.removePrefix("v"),
                         notes = info.body.orEmpty(),
-                        apkUrl = apk?.browser_download_url,
                         sizeBytes = apk?.size ?: 0L,
-                        pageUrl = info.html_url
+                        pageUrl = info.html_url ?: Updater.RELEASES_URL
                     )
                 } else {
                     UpdateUi.UpToDate(current)
@@ -482,37 +479,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 UpdateUi.Error(e.message ?: "Could not check for updates")
             }
-        }
-    }
-
-    fun downloadAndInstall() {
-        val a = updateUi as? UpdateUi.Available ?: return
-        val url = a.apkUrl
-        if (url == null) {
-            toast = "This release has no APK attached"
-            return
-        }
-        updateUi = UpdateUi.Downloading(0)
-        viewModelScope.launch {
-            updateUi = try {
-                val file = withContext(Dispatchers.IO) {
-                    Updater.download(ctx, url) { percent -> updateUi = UpdateUi.Downloading(percent) }
-                }
-                pendingApk = file
-                installPending()
-                UpdateUi.Ready(a.version)
-            } catch (e: Exception) {
-                UpdateUi.Error(e.message ?: "Download failed")
-            }
-        }
-    }
-
-    fun installPending() {
-        val f = pendingApk ?: return
-        try {
-            if (!Updater.install(ctx, f)) toast = "Allow installs from StatsApp, then tap Install again"
-        } catch (e: Exception) {
-            toast = "Could not start the installer"
         }
     }
 

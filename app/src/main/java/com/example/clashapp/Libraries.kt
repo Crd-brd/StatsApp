@@ -49,7 +49,7 @@ private val LIBS = listOf(
     ),
     Lib(
         "AndroidX Core KTX", "1.13.1", APACHE, "Google / AndroidX",
-        "Android platform helpers (status bar colors, sharing the downloaded update with the installer)",
+        "Android platform helpers (status bar colors)",
         "https://developer.android.com/jetpack/androidx/releases/core"
     ),
     Lib(
@@ -61,7 +61,7 @@ private val LIBS = listOf(
         "Retrofit Gson converter", "2.11.0", APACHE, "Square",
         "Turns API answers into app data", "https://github.com/square/retrofit/tree/trunk/retrofit-converters/gson"
     ),
-    Lib("OkHttp", "4.12.0", APACHE, "Square", "Network connection for the API and for update downloads", "https://square.github.io/okhttp/"),
+    Lib("OkHttp", "4.12.0", APACHE, "Square", "Network connection for the Clash Royale API and the update check", "https://square.github.io/okhttp/"),
     Lib("Gson", "via Retrofit converter", APACHE, "Google", "Reads JSON and stores saved history", "https://github.com/google/gson"),
     Lib("Coil", "2.7.0", APACHE, "Coil Contributors", "Loads the card images", "https://coil-kt.github.io/coil/"),
     Lib(

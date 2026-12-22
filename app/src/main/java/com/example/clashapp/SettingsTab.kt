@@ -79,31 +79,15 @@ private fun SettingsMain(vm: MainViewModel) {
                     Text("Version ${u.version} is available", fontWeight = FontWeight.Bold)
                     if (u.sizeBytes > 0) Muted("Download size: ${"%.1f".format(u.sizeBytes / 1_048_576.0)} MB", 11)
                     if (u.notes.isNotBlank()) Muted(u.notes.take(300), 11)
+                    Muted("Open the release page, download the APK and tap it to install over this version.", 11)
                     ActionButton(
-                        "Download & install", Modifier.fillMaxWidth(),
-                        icon = Ico.Download, primary = true
-                    ) { vm.downloadAndInstall() }
-                    if (u.pageUrl != null) {
-                        TextButton(onClick = { uriHandler.openUri(u.pageUrl) }) {
-                            Text("View release page")
-                            Spacer(Modifier.width(6.dp))
-                            AppIcon(Ico.ExternalLink, iconSize = 14.dp)
-                        }
-                    }
-                }
-                is UpdateUi.Downloading -> {
-                    LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                    Muted("Downloading ${u.percent}%", 11)
-                }
-                is UpdateUi.Ready -> {
-                    Muted("Version ${u.version} downloaded. If the installer did not open, tap Install.", 11)
-                    ActionButton("Install", Modifier.fillMaxWidth(), icon = Ico.Download, primary = true) {
-                        vm.installPending()
-                    }
+                        "Open release page", Modifier.fillMaxWidth(),
+                        icon = Ico.ExternalLink, primary = true
+                    ) { uriHandler.openUri(u.pageUrl) }
                 }
                 is UpdateUi.Error -> Text(u.message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             }
-            val busy = u == UpdateUi.Checking || u is UpdateUi.Downloading
+            val busy = u == UpdateUi.Checking
             ActionButton("Check for updates", Modifier.fillMaxWidth(), icon = Ico.Refresh, enabled = !busy) {
                 vm.checkForUpdate()
             }
