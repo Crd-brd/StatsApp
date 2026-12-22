@@ -129,14 +129,14 @@ fun donationTotals(snaps: List<Snapshot>, sinceMs: Long, current: List<ClanMembe
             val d = m.donations
             if (d != null) {
                 val p = prevD[m.tag]
-                val add = if (p == null || d < p) d else d - p
+                val add = if (p == null) d else (m.gainD ?: if (d < p) d else d - p)
                 donated[m.tag] = (donated[m.tag] ?: 0) + add
                 prevD[m.tag] = d
             }
             val r = m.received
             if (r != null) {
                 val p = prevR[m.tag]
-                val add = if (p == null || r < p) r else r - p
+                val add = if (p == null) r else (m.gainR ?: if (r < p) r else r - p)
                 received[m.tag] = (received[m.tag] ?: 0) + add
                 prevR[m.tag] = r
             }
@@ -307,7 +307,8 @@ fun periodLabel(type: String?, periodIndex: Int): String {
 
 // ------------------------------------------------------------------ snapshots
 
-fun makeSnapshot(clan: Clan, war: WarData?, s: Settings, now: Long): Snapshot {
+fun makeSnapshot(clan: Clan, war: WarData?, s: Settings, now: Long, live: CurrentRace? = null): Snapshot {
+    val liveMap = live?.clan?.participants.orEmpty().filter { it.tag != null }.associateBy { it.tag ?: "" }
     val anyMemberData = s.saveTrophies || s.saveDonations || s.saveWar
     val snapMembers = if (anyMemberData) {
         clan.memberList.orEmpty().map { m ->
@@ -320,7 +321,9 @@ fun makeSnapshot(clan: Clan, war: WarData?, s: Settings, now: Long): Snapshot {
                 donations = if (s.saveDonations) m.donations else null,
                 received = if (s.saveDonations) m.donationsReceived else null,
                 warFame = if (withWar) (w?.fame ?: 0) else null,
-                warDecks = if (withWar) (w?.decks ?: 0) else null
+                warDecks = if (withWar) (w?.decks ?: 0) else null,
+                weekFame = if (s.saveWar && live != null) (liveMap[m.tag]?.fame ?: 0) else null,
+                weekDecks = if (s.saveWar && live != null) (liveMap[m.tag]?.decksUsed ?: 0) else null
             )
         }
     } else null
@@ -421,3 +424,38 @@ fun cardLevel(level: Int, maxLevel: Int, rarity: String?): Int {
 }
 
 fun cardLevel(c: Card): Int = cardLevel(c.level, c.maxLevel, c.rarity)
+
+// ------------------------------------------------------------------ storage / reset helpers
+
+fun fmtBytes(b: Long): String = when {
+    b < 1024 -> "$b B"
+    b < 1024 * 1024 -> "%.1f KB".format(b / 1024.0)
+    else -> "%.2f MB".format(b / 1048576.0)
+}
+
+fun fmtUtc(ms: Long): String {
+    val f = SimpleDateFormat("EEE d MMM HH:mm", Locale.US)
+    f.timeZone = TimeZone.getTimeZone("UTC")
+    return f.format(Date(ms)) + " UTC"
+}
+
+/**
+ * The latest moment where most members' weekly donation counters dropped between two saves,
+ * which is when the weekly donation reset happened. Returns (save before, save after).
+ */
+fun detectDonationReset(hist: List<Snapshot>): Pair<Long, Long>? {
+    var found: Pair<Long, Long>? = null
+    for (i in 1 until hist.size) {
+        val before = hist[i - 1].members.orEmpty().associateBy { it.tag }
+        var both = 0
+        var dropped = 0
+        for (m in hist[i].members.orEmpty()) {
+            val now = m.donations ?: continue
+            val was = before[m.tag]?.donations ?: continue
+            both++
+            if (now < was) dropped++
+        }
+        if (both >= 5 && dropped * 100 / both >= 60) found = hist[i - 1].time to hist[i].time
+    }
+    return found
+}

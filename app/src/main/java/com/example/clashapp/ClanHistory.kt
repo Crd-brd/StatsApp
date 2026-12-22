@@ -1,5 +1,7 @@
 package com.example.clashapp
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.sp
 internal fun LazyListScope.historyItems(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
     item { Column(Modifier.padding(16.dp)) { HistorySummary(vm, hist) } }
     item { Column(Modifier.padding(horizontal = 16.dp)) { SaveOptions(vm) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { StoragePanel(vm, clan, hist) } }
     if (hist.size >= 2) {
         item { Column(Modifier.padding(16.dp)) { MemberTrend(vm, clan, hist) } }
     }
@@ -170,6 +173,13 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
         ) {
             Column {
                 Text(fmtDate(snap.time), fontWeight = FontWeight.SemiBold)
+                val merged = snap.merged ?: 0
+                if (snap.note != null || merged > 1) {
+                    Text(
+                        listOfNotNull(snap.note, if (merged > 1) "$merged merged" else null).joinToString("  \u2022  "),
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     snap.memberCount?.let { IconText(Ico.Users, "$it", iconSize = 12.dp, fontSize = 11.sp, color = soft) }
                     if (hasTrophies) AppIcon(Ico.Trophy, iconSize = 12.dp, tint = soft)
@@ -188,6 +198,7 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 snap.clanScore?.let { InfoRow("Clan score", "$it") }
+                snap.merged?.takeIf { it > 1 }?.let { InfoRow("Snapshots merged into this one", "$it") }
                 snap.warTrophies?.let { InfoRow("War trophies", "$it") }
                 snap.memberCount?.let { InfoRow("Members", "$it") }
                 snap.weeksCounted?.let { InfoRow("War weeks counted", "$it") }
@@ -202,6 +213,8 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
                                 IconText(Ico.ArrowDown, "${m.received ?: 0}", iconSize = 11.dp, fontSize = 11.sp, color = soft)
                             }
                             m.warFame?.let { IconText(Ico.Swords, "$it", iconSize = 11.dp, fontSize = 11.sp, color = soft) }
+                            m.weekFame?.let { IconText(Ico.Swords, "wk $it", iconSize = 11.dp, fontSize = 11.sp, color = soft) }
+                            m.gainD?.let { IconText(Ico.Gift, "+$it", iconSize = 11.dp, fontSize = 11.sp, color = soft) }
                         }
                     }
                 }
@@ -245,5 +258,67 @@ internal fun RetentionChips(vm: MainViewModel) {
                 label = { Text(if (d == 0) "Forever" else "$d days") }
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------- storage and merging
+
+@Composable
+private fun StoragePanel(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
+    val s = vm.settings
+    val info = vm.storage
+    val reset = remember(hist) { detectDonationReset(hist) }
+    val export = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) vm.exportHistory(uri) }
+
+    Panel {
+        PanelTitle("Storage and merging")
+        InfoRow("This clan", fmtBytes(info.clanBytes) + "  \u2022  ${hist.size} snapshots")
+        InfoRow("All clans", fmtBytes(info.totalBytes))
+        if (hist.isNotEmpty()) InfoRow("Oldest save", fmtDate(hist.first().time))
+
+        Spacer(Modifier.height(4.dp))
+        Muted("Merge days older than")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(3, 7, 14, 30).forEach { d ->
+                FilterChip(
+                    selected = s.mergeAfterDays == d,
+                    onClick = { vm.updateSettings(s.copy(mergeAfterDays = d)) },
+                    label = { Text("$d days") }
+                )
+            }
+        }
+        Muted(
+            "Last 24 hours: every save. Up to ${s.mergeAfterDays} days: one save per 3 hours. " +
+                "Older: one save per day (your local midnight). Manual and scheduled saves are never merged. " +
+                "This runs by itself once a day.",
+            11
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton("Compact now", Modifier.weight(1f), icon = Ico.Save) { vm.previewCompact() }
+            ActionButton("Export", Modifier.weight(1f), icon = Ico.Download) {
+                export.launch("statsapp-history-${clan.tag.removePrefix("#")}.json")
+            }
+        }
+        if (reset != null) {
+            Muted("Last weekly donation reset seen between ${fmtUtc(reset.first)} and ${fmtUtc(reset.second)}", 11)
+        }
+    }
+
+    vm.compactPreview?.let { (before, after) ->
+        val pct = if (before > 0) (before - after) * 100 / before else 0
+        AlertDialog(
+            onDismissRequest = { vm.dismissCompact() },
+            title = { Text("Merge old snapshots?") },
+            text = {
+                Text(
+                    "$before snapshots will become $after (about $pct% fewer). Merged snapshots cannot be " +
+                        "restored. Use Export first if you want a copy."
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.confirmCompact() }) { Text("Merge") } },
+            dismissButton = { TextButton(onClick = { vm.dismissCompact() }) { Text("Cancel") } }
+        )
     }
 }

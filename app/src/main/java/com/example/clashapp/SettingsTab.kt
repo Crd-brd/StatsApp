@@ -187,6 +187,41 @@ private fun SettingsMain(vm: MainViewModel) {
             }
         }
 
+        // ---------------- scheduled saves ----------------
+        Panel {
+            PanelTitle("Scheduled saves")
+            Muted(
+                "Saves your starred clans just before the weekly resets, so every week's final numbers are kept. " +
+                    "These saves are never merged. A clan must be starred.",
+                11
+            )
+            SwitchRow(
+                "Before the war week ends",
+                "Mondays 10:00 UTC. Next save: ${ScheduledSaves.nextRunText(ScheduledSaves.WAR, s)}",
+                s.schedWar
+            ) { vm.updateSettings(s.copy(schedWar = it)) }
+            SwitchRow(
+                "Before donations reset",
+                "Sunday midnight GMT (Monday 00:00 UTC). Next save: ${ScheduledSaves.nextRunText(ScheduledSaves.DON, s)}",
+                s.schedDonation
+            ) { vm.updateSettings(s.copy(schedDonation = it)) }
+            Muted("Save this many minutes before")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 20, 30).forEach { m ->
+                    FilterChip(
+                        selected = s.schedLeadMin == m,
+                        onClick = { vm.updateSettings(s.copy(schedLeadMin = m)) },
+                        label = { Text("$m min") }
+                    )
+                }
+            }
+            Muted(
+                "Needs a network connection. Android may delay background work when the phone is idle, " +
+                    "so a save can come later than planned (it is then marked \"late\").",
+                11
+            )
+        }
+
         // ---------------- data ----------------
         Panel {
             PanelTitle("Saved data")

@@ -2,6 +2,7 @@ package com.example.clashapp
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +112,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playerWar = MutableStateFlow<Load<PlayerWar>>(Load.Idle)
     val playerWar: StateFlow<Load<PlayerWar>> = _playerWar
     private var playerWarTag: String? = null
+
+    var storage by mutableStateOf(StorageInfo(0L, 0L))
+        private set
+    var compactPreview by mutableStateOf<Pair<Int, Int>?>(null)
 
     private val _history = MutableStateFlow<List<Snapshot>>(emptyList())
     val history: StateFlow<List<Snapshot>> = _history
@@ -331,7 +336,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshHistory(clanTag: String) {
         viewModelScope.launch {
-            _history.value = withContext(Dispatchers.IO) { store.loadSnapshots(clanTag) }
+            val (list, info) = withContext(Dispatchers.IO) {
+                store.loadSnapshots(clanTag) to StorageInfo(store.historySizeBytes(clanTag), store.historyTotalBytes())
+            }
+            _history.value = list
+            storage = info
         }
     }
 
@@ -344,11 +353,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val w = _war.value.dataOrNull()
         val s = settings
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
-                store.addSnapshot(c.tag, makeSnapshot(c, w, s, System.currentTimeMillis()), s)
-                store.loadSnapshots(c.tag)
+            withContext(Dispatchers.IO) {
+                // manual saves are never merged
+                val snap = makeSnapshot(c, w, s, System.currentTimeMillis()).copy(keep = true, note = "Manual")
+                store.addSnapshot(c.tag, snap, s)
             }
-            _history.value = list
+            refreshHistory(c.tag)
             toast = "Snapshot saved"
         }
     }
@@ -356,11 +366,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSnapshot(time: Long) {
         val c = _clan.value.dataOrNull() ?: return
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
-                store.deleteSnapshot(c.tag, time)
-                store.loadSnapshots(c.tag)
-            }
-            _history.value = list
+            withContext(Dispatchers.IO) { store.deleteSnapshot(c.tag, time) }
+            refreshHistory(c.tag)
         }
     }
 
@@ -368,7 +375,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val c = _clan.value.dataOrNull() ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.clearHistory(c.tag) }
-            _history.value = emptyList()
+            refreshHistory(c.tag)
             toast = "History cleared"
         }
     }
@@ -377,11 +384,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.clearAllHistory() }
             _history.value = emptyList()
+            storage = StorageInfo(0L, 0L)
             toast = "All history cleared"
         }
     }
 
-    fun historySizeKb(): Long = store.historySizeBytes() / 1024
+    /** Shows how many snapshots would be merged, then waits for the user to confirm. */
+    fun previewCompact() {
+        val c = _clan.value.dataOrNull() ?: return
+        val s = settings
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { store.compactPreview(c.tag, s, System.currentTimeMillis()) }
+            if (result.first == result.second) toast = "Nothing to merge yet" else compactPreview = result
+        }
+    }
+
+    fun confirmCompact() {
+        val c = _clan.value.dataOrNull() ?: return
+        val s = settings
+        compactPreview = null
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                val before = store.historySizeBytes(c.tag)
+                val r = store.compactNow(c.tag, s, System.currentTimeMillis())
+                r to (before - store.historySizeBytes(c.tag))
+            }
+            refreshHistory(c.tag)
+            toast = "Merged ${freed.first.first} snapshots into ${freed.first.second}" +
+                if (freed.second > 0) ", freed " + fmtBytes(freed.second) else ""
+        }
+    }
+
+    fun dismissCompact() {
+        compactPreview = null
+    }
+
+    /** Writes the history of the shown clan to a file the user picked. */
+    fun exportHistory(uri: Uri) {
+        val c = _clan.value.dataOrNull() ?: return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = store.exportJson(c.tag).toByteArray()
+                    val out = ctx.contentResolver.openOutputStream(uri) ?: return@withContext false
+                    out.use { it.write(bytes) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast = if (ok) "History exported" else "Export failed"
+        }
+    }
+
+    fun historySizeKb(): Long = store.historyTotalBytes() / 1024
 
     // ------------------------------------------------------------ copy selection
 
@@ -445,6 +501,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             old.bgWifiOnly != s.bgWifiOnly
         ) {
             Scheduler.sync(ctx, s, replace = true)
+        }
+        if (old.schedWar != s.schedWar || old.schedDonation != s.schedDonation ||
+            old.schedLeadMin != s.schedLeadMin
+        ) {
+            ScheduledSaves.sync(ctx, s, replace = true)
         }
         val shorter = s.retentionDays != 0 && (old.retentionDays == 0 || s.retentionDays < old.retentionDays)
         if (shorter) {
@@ -549,6 +610,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // keep this block last: it uses everything declared above
     init {
         Scheduler.sync(ctx, settings, replace = false)
+        ScheduledSaves.sync(ctx, settings, replace = false)
         val wantClan = settings.startOn == 0
         val target = defaultStar(wantClan)
         if (target != null) {

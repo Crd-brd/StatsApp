@@ -21,8 +21,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // the release workflow passes these in; local builds fall back to the defaults
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 10
-        versionName = System.getenv("VERSION_NAME") ?: "10.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 11
+        versionName = System.getenv("VERSION_NAME") ?: "11.0"
         buildConfigField("String", "CLASH_API_KEY", "\"$clashKey\"")
     }
     // permanent signing key, supplied by the GitHub release workflow (so updates install over each other)
