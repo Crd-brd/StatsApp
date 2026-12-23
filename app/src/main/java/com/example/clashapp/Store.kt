@@ -23,7 +23,8 @@ data class Settings(
     val mergeAfterDays: Int = 7,          // older than this: one snapshot per day
     val schedWar: Boolean = true,         // save just before the war week ends (Monday 10:00 UTC)
     val schedDonation: Boolean = true,    // save just before donations reset (Sunday midnight GMT)
-    val schedLeadMin: Int = 10            // how many minutes before the moment
+    val schedLeadMin: Int = 10,           // how many minutes before the moment
+    val schedNotify: Boolean = false      // wake up on time and show a short "updating" notification
 )
 
 data class Star(val tag: String, val name: String, val isClan: Boolean)
@@ -80,7 +81,8 @@ class Store(context: Context) {
             mergeAfterDays = prefs.getInt("mergeAfterDays", d.mergeAfterDays),
             schedWar = prefs.getBoolean("schedWar", d.schedWar),
             schedDonation = prefs.getBoolean("schedDonation", d.schedDonation),
-            schedLeadMin = prefs.getInt("schedLeadMin", d.schedLeadMin)
+            schedLeadMin = prefs.getInt("schedLeadMin", d.schedLeadMin),
+            schedNotify = prefs.getBoolean("schedNotify", d.schedNotify)
         )
     }
 
@@ -100,6 +102,7 @@ class Store(context: Context) {
             .putBoolean("schedWar", s.schedWar)
             .putBoolean("schedDonation", s.schedDonation)
             .putInt("schedLeadMin", s.schedLeadMin)
+            .putBoolean("schedNotify", s.schedNotify)
             .apply()
     }
 
@@ -322,6 +325,13 @@ class Store(context: Context) {
 
     fun exportJson(clanTag: String): String =
         synchronized(LOCK) { gson.toJson(readAll(nameOf(clanTag))) }
+
+    /** The planned moment of the scheduled save that was completed last (so it is not saved twice). */
+    fun scheduledDone(event: String): Long = prefs.getLong("schedDone_$event", 0L)
+
+    fun setScheduledDone(event: String, target: Long) {
+        prefs.edit().putLong("schedDone_$event", target).apply()
+    }
 
     fun lastWarFetch(clanTag: String): Long = prefs.getLong("warFetch_" + nameOf(clanTag), 0L)
 

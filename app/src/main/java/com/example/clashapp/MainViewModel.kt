@@ -503,7 +503,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Scheduler.sync(ctx, s, replace = true)
         }
         if (old.schedWar != s.schedWar || old.schedDonation != s.schedDonation ||
-            old.schedLeadMin != s.schedLeadMin
+            old.schedLeadMin != s.schedLeadMin || old.schedNotify != s.schedNotify
         ) {
             ScheduledSaves.sync(ctx, s, replace = true)
         }

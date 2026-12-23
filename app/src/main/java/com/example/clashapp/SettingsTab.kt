@@ -1,6 +1,10 @@
 package com.example.clashapp
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalUriHandler
@@ -28,6 +32,13 @@ fun SettingsTab(vm: MainViewModel) {
 private fun SettingsMain(vm: MainViewModel) {
     val s = vm.settings
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var showWhy by remember { mutableStateOf(false) }
+    // Android 13+ asks once before an app may show notifications
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        vm.updateSettings(vm.settings.copy(schedNotify = granted))
+        if (!granted) vm.toast = "Notifications are blocked for StatsApp, so this option stays off"
+    }
     var confirmClear by remember { mutableStateOf(false) }
 
     Column(
@@ -205,6 +216,33 @@ private fun SettingsMain(vm: MainViewModel) {
                 "Sunday midnight GMT (Monday 00:00 UTC). Next save: ${ScheduledSaves.nextRunText(ScheduledSaves.DON, s)}",
                 s.schedDonation
             ) { vm.updateSettings(s.copy(schedDonation = it)) }
+            SwitchRow(
+                "Wake up on time with a short notification",
+                "Shows \"Updating clan data\u2026\" for a few seconds while a scheduled save runs.",
+                s.schedNotify
+            ) { on ->
+                if (!on) {
+                    vm.updateSettings(s.copy(schedNotify = false))
+                } else if (
+                    android.os.Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    vm.updateSettings(s.copy(schedNotify = true))
+                }
+            }
+            TextButton(onClick = { showWhy = true }) {
+                AppIcon(Ico.Info, iconSize = 16.dp)
+                Spacer(Modifier.width(6.dp))
+                Text("Why is this needed?")
+            }
+            ActionButton("Test a save now", Modifier.fillMaxWidth(), icon = Ico.Refresh) {
+                ScheduledSaves.runNow(context, ScheduledSaves.TEST, 0L)
+                vm.toast = "Test save started" + if (s.schedNotify) ", watch for the notification" else ""
+            }
+            Muted("Saves your starred clans once, labelled \"Test save\" in their history. You can delete it there.", 11)
             Muted("Save this many minutes before")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5, 10, 20, 30).forEach { m ->
@@ -262,6 +300,25 @@ private fun SettingsMain(vm: MainViewModel) {
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (showWhy) {
+        AlertDialog(
+            onDismissRequest = { showWhy = false },
+            title = { Text("Why a notification?") },
+            text = {
+                Text(
+                    "Android saves battery by delaying background work, sometimes by hours while the phone is idle. " +
+                        "A scheduled save that runs after the weekly reset would miss that week's final numbers.\n\n" +
+                        "With this option on, StatsApp wakes up at the planned time and shows a notification, " +
+                        "\"Updating clan data\u2026\", for a few seconds while it saves. Android treats work the user can " +
+                        "see as important, so it runs on time. The notification disappears by itself.\n\n" +
+                        "It needs the notification permission, which is used only for these short messages. " +
+                        "You can turn the option off at any time. Without it the saves still happen, but they may be late."
+                )
+            },
+            confirmButton = { TextButton(onClick = { showWhy = false }) { Text("Got it") } }
+        )
     }
 
     if (confirmClear) {

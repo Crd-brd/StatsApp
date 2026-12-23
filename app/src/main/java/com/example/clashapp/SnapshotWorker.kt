@@ -1,6 +1,19 @@
 package com.example.clashapp
 
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.ForegroundInfo
+import androidx.work.OutOfQuotaPolicy
+import kotlinx.coroutines.delay
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -93,27 +106,102 @@ class SnapshotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** Saves just before the weekly war end / donation reset, then schedules itself for the next week. */
+/** The short "Updating clan data" notification shown while a scheduled save runs (optional). */
+object SyncNotification {
+    private const val CHANNEL = "sync"
+    const val ID = 4711
+
+    private fun ensureChannel(ctx: Context) {
+        val channel = NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName("Data updates")
+            .setDescription("Shown for a few seconds while StatsApp saves clan data in the background")
+            .build()
+        NotificationManagerCompat.from(ctx).createNotificationChannel(channel)
+    }
+
+    fun build(ctx: Context): Notification {
+        ensureChannel(ctx)
+        return NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_sync)
+            .setContentTitle("StatsApp")
+            .setContentText("Updating clan data\u2026")
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(0, 0, true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun show(ctx: Context) {
+        val manager = NotificationManagerCompat.from(ctx)
+        if (manager.areNotificationsEnabled()) manager.notify(ID, build(ctx))
+    }
+
+    fun hide(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(ID)
+    }
+}
+
+/** Saves just before the weekly war end / donation reset, then plans the next week. */
 class ScheduledSaveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+
+    // older Android versions run high priority work as a foreground task and need this
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val n = SyncNotification.build(applicationContext)
+        return if (Build.VERSION.SDK_INT >= 29) {
+            ForegroundInfo(SyncNotification.ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(SyncNotification.ID, n)
+        }
+    }
 
     override suspend fun doWork(): Result {
         val event = inputData.getString("event") ?: return Result.success()
         val target = inputData.getLong("target", 0L)
+        val viaAlarm = inputData.getBoolean("alarm", false)
         val store = Store(applicationContext)
         val s = store.loadSettings()
-        val enabled = if (event == ScheduledSaves.WAR) s.schedWar else s.schedDonation
+        val enabled = when (event) {
+            ScheduledSaves.WAR -> s.schedWar
+            ScheduledSaves.DON -> s.schedDonation
+            else -> true
+        }
         if (!enabled) return Result.success()
 
         val now = System.currentTimeMillis()
-        val late = target > 0L && now > target + 60_000L
-        val note = ScheduledSaves.noteFor(event) + if (late) " (late)" else ""
-        val failed = saveStarredClans(
-            applicationContext, s, note, force = true, withLive = event == ScheduledSaves.WAR
-        )
+        // the alarm and the backup job may both come: the first one saves, the second one only plans ahead
+        val alreadyDone = target > 0L && store.scheduledDone(event) >= target
+        var failed = false
+        if (!alreadyDone) {
+            val hasClans = store.loadStars().any { it.isClan }
+            val showNote = s.schedNotify && hasClans
+            val late = target > 0L && now > target + 60_000L
+            val note = ScheduledSaves.noteFor(event) + if (late) " (late)" else ""
+            val begun = System.currentTimeMillis()
+            if (showNote) SyncNotification.show(applicationContext)
+            try {
+                failed = if (hasClans) {
+                    saveStarredClans(
+                        applicationContext, s, note, force = true, withLive = event == ScheduledSaves.WAR
+                    )
+                } else false
+            } finally {
+                if (showNote) {
+                    val left = 3_000L - (System.currentTimeMillis() - begun)   // keep it visible for a moment
+                    if (left > 0) delay(left)
+                    SyncNotification.hide(applicationContext)
+                }
+            }
+            if (!failed && target > 0L) store.setScheduledDone(event, target)
+        }
+
         val retrying = failed && runAttemptCount < 3
-        if (!retrying) {
+        if (!retrying && event != ScheduledSaves.TEST) {
             val after = (if (target > 0L) target else now) + 60_000L
-            ScheduledSaves.scheduleNext(applicationContext, s, event, after)
+            if (!viaAlarm) ScheduledSaves.scheduleNext(applicationContext, s, event, after)
+            ScheduledSaves.armAlarm(applicationContext, s, event, after)
         }
         return if (retrying) Result.retry() else Result.success()
     }
@@ -122,10 +210,15 @@ class ScheduledSaveWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
 object ScheduledSaves {
     const val WAR = "war"
     const val DON = "donation"
+    const val TEST = "test"                // the "Test a save now" button in Settings
 
     private fun uniqueName(event: String) = "clash_sched_$event"
 
-    fun noteFor(event: String) = if (event == WAR) "War week end" else "Donation reset"
+    fun noteFor(event: String) = when (event) {
+        WAR -> "War week end"
+        DON -> "Donation reset"
+        else -> "Test save"
+    }
 
     /**
      * Next weekly moment (UTC) after `after`:
@@ -172,6 +265,7 @@ object ScheduledSaves {
                 request(event, s, now, now)
             )
         }
+        armAlarms(ctx, s)
     }
 
     fun scheduleNext(ctx: Context, s: Settings, event: String, after: Long) {
@@ -180,6 +274,52 @@ object ScheduledSaves {
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request(event, s, after, System.currentTimeMillis())
         )
+    }
+
+    // ---- wake-up alarms (only used when the "short notification" option is on) ----
+
+    private fun alarmIntent(ctx: Context, event: String, target: Long): PendingIntent {
+        val intent = Intent(ctx, SchedAlarmReceiver::class.java)
+            .putExtra("event", event)
+            .putExtra("target", target)
+        return PendingIntent.getBroadcast(
+            ctx,
+            if (event == WAR) 1001 else 1002,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /**
+     * An alarm that may fire even while the phone is idle. It needs no special permission; Android can
+     * move it by a few minutes, which is why the save starts a few minutes before the real moment.
+     */
+    fun armAlarm(ctx: Context, s: Settings, event: String, after: Long) {
+        val enabled = if (event == WAR) s.schedWar else s.schedDonation
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!s.schedNotify || !enabled) {
+            am.cancel(alarmIntent(ctx, event, 0L))
+            return
+        }
+        val target = nextTarget(event, after)
+        val runAt = target - s.schedLeadMin * 60_000L
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, runAt, alarmIntent(ctx, event, target))
+    }
+
+    fun armAlarms(ctx: Context, s: Settings) {
+        val now = System.currentTimeMillis()
+        armAlarm(ctx, s, WAR, now)
+        armAlarm(ctx, s, DON, now)
+    }
+
+    /** Starts the save right now as high priority work (called when the alarm fires). */
+    fun runNow(ctx: Context, event: String, target: Long) {
+        val req = OneTimeWorkRequestBuilder<ScheduledSaveWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(workDataOf("event" to event, "target" to target, "alarm" to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("clash_sched_run_$event", ExistingWorkPolicy.KEEP, req)
     }
 
     /** When the next save for this event is planned, in the phone's local time. */
