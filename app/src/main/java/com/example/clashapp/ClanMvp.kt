@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,38 +20,78 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-/** The MVP ranking: every member ordered by MVP score, with the donation and war parts of the score. */
+/**
+ * The MVP ranking. "This week" (default) uses this week's donations and the running war's fame;
+ * "Overall" uses the tracked 28-day donations and the last 5 wars.
+ */
 internal fun LazyListScope.mvpItems(
     vm: MainViewModel,
+    clan: Clan,
     all: List<MemberView>,
     hasWar: Boolean,
-    hasHist: Boolean
+    hasHist: Boolean,
+    live: Load<CurrentRace>
 ) {
-    val ranked = rankByMvp(all)
+    val week = vm.mvpMode == 0
+    val weekWar = liveWarData(live.dataOrNull())
+    val members = if (week) buildMembers(clan, weekWar, null) else all
+    val useWar = if (week) weekWar != null else hasWar
+    val useHist = if (week) false else hasHist
+    val ranked = rankByMvp(members)
     val maxDon = (ranked.maxOfOrNull { it.donBasis } ?: 1).coerceAtLeast(1)
     val maxWar = (ranked.maxOfOrNull { it.warFame } ?: 1).coerceAtLeast(1)
 
-    item { Column(Modifier.padding(16.dp)) { MvpIntro(hasWar, hasHist) } }
+    item {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { MvpModeChips(vm) }
+    }
+    item {
+        Column(Modifier.padding(16.dp)) {
+            MvpIntro(week, useWar, useHist, loading = week && live is Load.Loading, failed = week && live is Load.Error)
+        }
+    }
     itemsIndexed(ranked, key = { _, v -> v.m.tag }) { i, v ->
-        MvpRow(i + 1, v, maxDon, maxWar, hasWar, hasHist) { vm.openPlayer(v.m.tag) }
+        MvpRow(i + 1, v, maxDon, maxWar, useWar, useHist) { vm.openPlayer(v.m.tag) }
     }
     item { Spacer(Modifier.height(16.dp)) }
 }
 
 @Composable
-private fun MvpIntro(hasWar: Boolean, hasHist: Boolean) {
+private fun MvpModeChips(vm: MainViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = vm.mvpMode == 0, onClick = { vm.mvpMode = 0 }, label = { Text("This week") })
+        FilterChip(selected = vm.mvpMode == 1, onClick = { vm.mvpMode = 1 }, label = { Text("Overall (28 days, 5 wars)") })
+    }
+}
+
+@Composable
+private fun MvpIntro(week: Boolean, hasWar: Boolean, hasHist: Boolean, loading: Boolean, failed: Boolean) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(Ico.Crown, iconSize = 20.dp, tint = Color(0xFFFFC107), filled = true)
             Spacer(Modifier.width(8.dp))
-            PanelTitle("MVP ranking")
+            PanelTitle(if (week) "MVP of this week" else "MVP ranking")
         }
-        val don = if (hasHist) "tracked donations over the last 28 days" else "this week's donations"
-        Muted(
-            if (hasWar) "Score out of 100 = 40% $don + 60% war fame (last 5 wars). Each part is measured against the clan's best."
-            else "Score out of 100 = $don (the war log is not available for this clan). Measured against the clan's best.",
-            12
-        )
+        if (week) {
+            Muted(
+                if (hasWar) {
+                    "Score out of 100 = 40% donations this week + 60% fame in the running war. " +
+                        "Each part is measured against the clan's best."
+                } else {
+                    "Score out of 100 = donations this week only. Nobody has earned war fame yet " +
+                        "(training days give none), so the war part is added as soon as fame appears."
+                },
+                12
+            )
+            if (loading) Muted("Loading the running war\u2026", 11)
+            if (failed) Muted("The running war could not be loaded, so only donations count right now.", 11)
+        } else {
+            val don = if (hasHist) "tracked donations over the last 28 days" else "this week's donations"
+            Muted(
+                if (hasWar) "Score out of 100 = 40% $don + 60% war fame (last 5 wars). Each part is measured against the clan's best."
+                else "Score out of 100 = $don (the war log is not available for this clan). Measured against the clan's best.",
+                12
+            )
+        }
         Muted("Tap a player to open the profile.", 11)
     }
 }

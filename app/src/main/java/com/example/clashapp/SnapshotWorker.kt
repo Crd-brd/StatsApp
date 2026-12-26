@@ -90,6 +90,69 @@ internal suspend fun saveStarredClans(
     return failed
 }
 
+/**
+ * Saves a profile snapshot of each starred player (max 5). Returns true if something failed.
+ * Battles are saved as results only, and only the ones not saved before.
+ */
+internal suspend fun saveStarredPlayers(ctx: Context, s: Settings, note: String?, force: Boolean): Boolean {
+    if (!s.savePlayers) return false
+    val store = Store(ctx)
+    val players = store.loadStars().filter { !it.isClan }.take(5)
+    if (players.isEmpty()) return false
+    val api = Api.service
+    val warCache = HashMap<String, WarData>()
+    var failed = false
+    for (st in players) {
+        try {
+            val tag = st.tag.removePrefix("#")
+            val now = System.currentTimeMillis()
+            val p = api.getPlayer("%23$tag")
+
+            val saved = store.lastBattleSaved(p.tag)
+            val results = if (s.psBattles) {
+                try {
+                    battleResultsOf(myBattles(api.getBattleLog("%23$tag"), p.tag)).filter { it.time > saved }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+
+            var warFame: Int? = null
+            var warDecks: Int? = null
+            val clanTag = p.clan?.tag
+            if (s.psWar && clanTag != null) {
+                val clean = clanTag.removePrefix("#")
+                var war = warCache[clean]
+                if (war == null) {
+                    war = try {
+                        computeWarData(api.getRaceLog("%23$clean", 5), clanTag)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (war != null) warCache[clean] = war
+                }
+                val mine = war?.stats?.get(p.tag)
+                warFame = mine?.fame
+                warDecks = mine?.decks
+            }
+
+            var snap = makeProfileSnapshot(p, warFame, warDecks, results, s, now)
+            if (note != null) snap = snap.copy(keep = true, note = note)
+            val prev = store.lastProfileSnapshot(p.tag)
+            val unchanged = prev != null &&
+                prev.copy(time = 0L, note = null, keep = null, merged = null) ==
+                snap.copy(time = 0L, note = null, keep = null, merged = null)
+            if (force || !unchanged) {
+                store.addProfileSnapshot(p.tag, snap, s)
+                if (results.isNotEmpty()) store.setLastBattleSaved(p.tag, results.maxOf { it.time })
+            }
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    return failed
+}
+
 /** Periodic background saves (Settings > Background updates). */
 class SnapshotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
@@ -97,9 +160,15 @@ class SnapshotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val store = Store(applicationContext)
         val s = store.loadSettings()
         if (!s.bgEnabled) return Result.success()
-        if (store.loadStars().none { it.isClan }) return Result.success()
+        val stars = store.loadStars()
+        val hasClans = stars.any { it.isClan }
+        val hasPlayers = s.savePlayers && stars.any { !it.isClan }
+        if (!hasClans && !hasPlayers) return Result.success()
 
-        val failed = saveStarredClans(applicationContext, s, note = null, force = false, withLive = false)
+        val failedClans = if (hasClans) {
+            saveStarredClans(applicationContext, s, note = null, force = false, withLive = false)
+        } else false
+        val failed = saveStarredPlayers(applicationContext, s, note = null, force = false) || failedClans
         val retrying = failed && runAttemptCount < 3
         if (!retrying) Scheduler.chainNext(applicationContext, s)
         return if (retrying) Result.retry() else Result.success()
@@ -175,18 +244,21 @@ class ScheduledSaveWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         val alreadyDone = target > 0L && store.scheduledDone(event) >= target
         var failed = false
         if (!alreadyDone) {
-            val hasClans = store.loadStars().any { it.isClan }
-            val showNote = s.schedNotify && hasClans
+            val stars = store.loadStars()
+            val hasClans = stars.any { it.isClan }
+            val hasTargets = hasClans || (s.savePlayers && stars.any { !it.isClan })
+            val showNote = s.schedNotify && hasTargets
             val late = target > 0L && now > target + 60_000L
             val note = ScheduledSaves.noteFor(event) + if (late) " (late)" else ""
             val begun = System.currentTimeMillis()
             if (showNote) SyncNotification.show(applicationContext)
             try {
-                failed = if (hasClans) {
+                val failedClans = if (hasClans) {
                     saveStarredClans(
                         applicationContext, s, note, force = true, withLive = event == ScheduledSaves.WAR
                     )
                 } else false
+                failed = saveStarredPlayers(applicationContext, s, note, force = true) || failedClans
             } finally {
                 if (showNote) {
                     val left = 3_000L - (System.currentTimeMillis() - begun)   // keep it visible for a moment

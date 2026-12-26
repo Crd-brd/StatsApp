@@ -49,7 +49,7 @@ fun ClanTab(vm: MainViewModel) {
 
     // live war data is only fetched when the War page is actually open
     LaunchedEffect(clan?.tag, vm.clanPage) {
-        if (clan != null && vm.clanPage == 1) vm.loadLive()
+        if (clan != null && (vm.clanPage == 1 || vm.clanPage == PAGE_MVP)) vm.loadLive()
     }
 
     val starredClans = vm.stars.filter { it.isClan }
@@ -103,7 +103,7 @@ fun ClanTab(vm: MainViewModel) {
                             item { PageTabs(vm) }
                             when (vm.clanPage) {
                                 0 -> overviewItems(vm, all, sorted, war != null, donTotals != null, warState)
-                                PAGE_MVP -> mvpItems(vm, all, war != null, donTotals != null)
+                                PAGE_MVP -> mvpItems(vm, c, all, war != null, donTotals != null, liveState)
                                 1 -> warItems(liveState, war, c.tag, onOpenClan = { vm.openClan(it) }) {
                                     vm.clanInput = c.tag
                                     vm.loadLive(force = true)
@@ -215,7 +215,10 @@ private fun PageTabs(vm: MainViewModel) {
         pages.forEach { (id, title) ->
             Tab(
                 selected = vm.clanPage == id,
-                onClick = { vm.clanPage = id },
+                onClick = {
+                    if (id == PAGE_MVP && vm.clanPage != PAGE_MVP) vm.mvpMode = 0   // always start with this week
+                    vm.clanPage = id
+                },
                 text = { Text(title) }
             )
         }

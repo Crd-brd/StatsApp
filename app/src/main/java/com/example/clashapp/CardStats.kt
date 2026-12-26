@@ -86,3 +86,8 @@ class PlayerWar(
     val thisWeek: LiveParticipant?,
     val periodType: String?
 )
+
+// pages inside the player tab (the profile itself is 0)
+const val SUB_CARDS = 1
+const val SUB_BATTLES = 2
+const val SUB_HISTORY = 3

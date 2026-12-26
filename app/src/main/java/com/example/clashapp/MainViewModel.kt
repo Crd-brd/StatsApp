@@ -63,6 +63,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var cardsTab by mutableIntStateOf(0)            // 0 = my cards, 1 = opponents' cards
     var cardsSort by mutableIntStateOf(0)           // 0 = usage, 1 = win rate, 2 = level
     var showAllBattles by mutableStateOf(false)
+    var playerSub by mutableIntStateOf(0)           // 0 profile, 1 all cards, 2 all battles, 3 profile history
+    var mvpMode by mutableIntStateOf(0)             // 0 = this week (default), 1 = last 28 days / 5 wars
+    var profileHistOpen by mutableStateOf(false)
+    var profileSaveOptionsOpen by mutableStateOf(false)
+    var profileMetric by mutableIntStateOf(0)
+    var expandedProfileSnap by mutableStateOf<Long?>(null)
     var showAllCards by mutableStateOf(false)
     var expandedBattle by mutableStateOf<String?>(null)
 
@@ -117,6 +123,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var compactPreview by mutableStateOf<Pair<Int, Int>?>(null)
 
+    private val _profileHistory = MutableStateFlow<List<ProfileSnapshot>>(emptyList())
+    val profileHistory: StateFlow<List<ProfileSnapshot>> = _profileHistory
+    var profileBytes by mutableStateOf(0L)
+        private set
+
     private val _history = MutableStateFlow<List<Snapshot>>(emptyList())
     val history: StateFlow<List<Snapshot>> = _history
 
@@ -128,7 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun same(a: String?, b: String?) = a != null && b != null && a.equals(b, ignoreCase = true)
 
     private fun currentPage(): Page = when (tab) {
-        0 -> Page(0, curPlayer, 0)
+        0 -> Page(0, curPlayer, playerSub)
         1 -> Page(1, curClan, clanPage)
         else -> Page(2, null, settingsSub)
     }
@@ -143,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openClanPage(page: Int) {
         if (page == clanPage) return
         pushCurrent()
+        if (page == PAGE_MVP) mvpMode = 0
         clanPage = page
     }
 
@@ -158,6 +170,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             settingsSub = 0
             return true
         }
+        if (tab == 0 && playerSub != 0) {
+            playerSub = 0
+            return true
+        }
         val p = backStack.removeLastOrNull() ?: return false
         tab = p.tab
         when (p.tab) {
@@ -167,6 +183,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     playerInput = t
                     runPlayerSearch(false)
                 }
+                playerSub = p.sub
             }
             1 -> {
                 clanPage = p.sub
@@ -200,6 +217,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             expandedBattle = null
             showAllBattles = false
             showAllCards = false
+            playerSub = 0
+            _profileHistory.value = emptyList()
+            profileBytes = 0L
+            expandedProfileSnap = null
         }
         load(_player, "Player", "p:$tag", force, silent) { api.getPlayer("%23$tag") }
     }
@@ -282,7 +303,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         load(_clan, "Clan", "c:$tag", force, silent) { api.getClan("%23$tag") }
         loadWar(tag, force, silent)
         refreshHistory("#$tag")
-        if (clanPage == 1) loadLive(force, silent)
+        if (clanPage == 1 || clanPage == PAGE_MVP) loadLive(force, silent)
     }
 
     /** From a profile / starred list: jump to the clan tab and load that clan. */
@@ -434,6 +455,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             toast = if (ok) "History exported" else "Export failed"
+        }
+    }
+
+    // ------------------------------------------------------------ profile history
+
+    fun loadProfileHistory() {
+        val tag = curPlayer ?: return
+        viewModelScope.launch {
+            val (list, bytes) = withContext(Dispatchers.IO) {
+                store.loadProfileSnapshots(tag) to store.profileSizeBytes(tag)
+            }
+            _profileHistory.value = list
+            profileBytes = bytes
+        }
+    }
+
+    /** Saves the shown player now: fetches battle results and war numbers if the save options ask for them. */
+    fun saveProfileNow() {
+        val p = _player.value.dataOrNull() ?: return
+        val s = settings
+        viewModelScope.launch {
+            val tag = p.tag.removePrefix("#")
+            val saved = withContext(Dispatchers.IO) { store.lastBattleSaved(p.tag) }
+            val results = if (s.psBattles) {
+                try {
+                    val log = cached("b:$tag", false) { api.getBattleLog("%23$tag") }
+                    battleResultsOf(myBattles(log, p.tag)).filter { it.time > saved }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+
+            var warFame: Int? = null
+            var warDecks: Int? = null
+            val clanTag = p.clan?.tag
+            if (s.psWar && clanTag != null) {
+                val clean = clanTag.removePrefix("#")
+                try {
+                    val war = cached("war:$clean", false) { computeWarData(api.getRaceLog("%23$clean", 10), clanTag) }
+                    val mine = war.stats[p.tag]
+                    warFame = mine?.fame
+                    warDecks = mine?.decks
+                } catch (e: Exception) {
+                    // war numbers are optional
+                }
+            }
+            val snap = makeProfileSnapshot(p, warFame, warDecks, results, s, System.currentTimeMillis())
+                .copy(keep = true, note = "Manual")
+            withContext(Dispatchers.IO) {
+                store.addProfileSnapshot(p.tag, snap, s)
+                if (results.isNotEmpty()) store.setLastBattleSaved(p.tag, results.maxOf { it.time })
+            }
+            loadProfileHistory()
+            toast = "Profile snapshot saved"
+        }
+    }
+
+    fun deleteProfileSnapshot(time: Long) {
+        val tag = curPlayer ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.deleteProfileSnapshot(tag, time) }
+            loadProfileHistory()
+        }
+    }
+
+    fun clearProfileHistory() {
+        val tag = curPlayer ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.clearProfileHistory(tag) }
+            loadProfileHistory()
+            toast = "Profile history cleared"
+        }
+    }
+
+    fun exportProfileHistory(uri: Uri) {
+        val tag = curPlayer ?: return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = store.exportProfileJson(tag).toByteArray()
+                    val out = ctx.contentResolver.openOutputStream(uri) ?: return@withContext false
+                    out.use { it.write(bytes) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast = if (ok) "Profile history exported" else "Export failed"
         }
     }
 

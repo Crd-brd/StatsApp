@@ -105,3 +105,49 @@ fun compactSnapshots(list: List<Snapshot>, s: Settings, now: Long): List<Snapsho
     flush()
     return out.takeLast(MAX_SNAPSHOTS)
 }
+
+/** Same ladder as for clans. Merging keeps the last snapshot and gathers the battle results of all merged ones. */
+fun compactProfiles(list: List<ProfileSnapshot>, s: Settings, now: Long): List<ProfileSnapshot> {
+    val sorted = list.sortedBy { it.time }
+    val cutoff = if (s.retentionDays > 0) now - s.retentionDays * DAY_MS else Long.MIN_VALUE
+    val fullFrom = now - DAY_MS
+    val dayFrom = now - s.mergeAfterDays.coerceAtLeast(2) * DAY_MS
+    val out = ArrayList<ProfileSnapshot>()
+    val group = ArrayList<ProfileSnapshot>()
+    var groupKey = Long.MIN_VALUE
+
+    fun flush() {
+        if (group.isEmpty()) return
+        if (group.size == 1) {
+            out.add(group[0])
+        } else {
+            val battles = group.flatMap { it.battles.orEmpty() }.distinctBy { it.time }.sortedBy { it.time }
+            out.add(
+                group.last().copy(
+                    battles = if (battles.isEmpty()) null else battles,
+                    merged = group.sumOf { it.merged ?: 1 }
+                )
+            )
+        }
+        group.clear()
+    }
+
+    for (snap in sorted) {
+        if (snap.time < cutoff) continue
+        if (snap.keep == true || snap.time >= fullFrom) {
+            flush()
+            out.add(snap)
+            continue
+        }
+        val key = if (snap.time < dayFrom) {
+            localIndex(snap.time, DAY_MS) * 2
+        } else {
+            localIndex(snap.time, 3 * HOUR_MS) * 2 + 1
+        }
+        if (group.isNotEmpty() && key != groupKey) flush()
+        group.add(snap)
+        groupKey = key
+    }
+    flush()
+    return out.takeLast(MAX_SNAPSHOTS)
+}

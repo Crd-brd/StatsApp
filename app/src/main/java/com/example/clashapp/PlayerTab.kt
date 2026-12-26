@@ -86,17 +86,27 @@ fun PlayerTab(vm: MainViewModel) {
                 onRefresh = { vm.pullRefreshPlayer() },
                 topInset = pad.calculateTopPadding()
             ) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Spacer(Modifier.height(pad.calculateTopPadding()))
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        when (val s = state) {
-                            Load.Idle -> {}
-                            Load.Loading -> Box(
-                                Modifier.fillMaxWidth().padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) { BoxLoader(size = 44.dp) }
-                            is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
-                            is Load.Success -> PlayerContent(s.data, vm)
+                val player = state.dataOrNull()
+                if (player != null && vm.playerSub != 0) {
+                    // pages opened from "show all" buttons: they scroll on their own
+                    when (vm.playerSub) {
+                        SUB_CARDS -> AllCardsPage(player, vm, pad)
+                        SUB_BATTLES -> AllBattlesPage(player, vm, pad)
+                        else -> ProfileHistoryPage(player, vm, pad)
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(pad.calculateTopPadding()))
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            when (val s = state) {
+                                Load.Idle -> {}
+                                Load.Loading -> Box(
+                                    Modifier.fillMaxWidth().padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { BoxLoader(size = 44.dp) }
+                                is Load.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
+                                is Load.Success -> PlayerContent(s.data, vm)
+                            }
                         }
                     }
                 }
@@ -173,6 +183,7 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
 
     RecentBattlesPanel(p, vm, showInfo)
     CardsPanel(p, vm, showInfo)
+    ProfileHistoryPanel(p, vm, showInfo)
 
     info?.let { (title, text) ->
         AlertDialog(
@@ -200,14 +211,15 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(ex.card))
     ) {
-        // art of the most used card behind the name; it fades out towards the bottom
+        // art of the most used card covers the whole container; the top and bottom are only darkened a little
+        // so the name and the trophies stay readable
         if (art != null) {
             AsyncImage(
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                alpha = 0.55f,
+                alignment = Alignment.Center,
+                alpha = 0.95f,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -216,10 +228,9 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.35f),
-                        0.45f to Color.Black.copy(alpha = 0.05f),
-                        0.85f to ex.card.last().copy(alpha = 0.9f),
-                        1f to ex.card.last()
+                        0f to Color.Black.copy(alpha = 0.45f),
+                        0.45f to Color.Black.copy(alpha = 0.10f),
+                        1f to Color.Black.copy(alpha = 0.60f)
                     )
                 )
         )

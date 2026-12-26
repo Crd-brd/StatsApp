@@ -164,6 +164,11 @@ private fun SettingsMain(vm: MainViewModel) {
                 "Saves your starred clans (max 5) in the background so history and MVP stay current.",
                 s.bgEnabled
             ) { vm.updateSettings(s.copy(bgEnabled = it)) }
+            SwitchRow(
+                "Also save starred players",
+                "Background updates and scheduled saves add a profile snapshot for each starred player (max 5).",
+                s.savePlayers
+            ) { vm.updateSettings(s.copy(savePlayers = it)) }
             if (s.bgEnabled) {
                 Muted("How often")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,7 +269,7 @@ private fun SettingsMain(vm: MainViewModel) {
         Panel {
             PanelTitle("Saved data")
             Muted("History uses ${vm.historySizeKb()} KB on this phone.")
-            RetentionChips(vm)
+            RetentionPicker(vm)
             OutlinedButton(onClick = { confirmClear = true }) { Text("Delete all history") }
         }
 

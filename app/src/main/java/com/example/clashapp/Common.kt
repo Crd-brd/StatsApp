@@ -330,6 +330,42 @@ fun CollapseHeader(
     }
 }
 
+/** A setting shown as a dropdown, so a stray touch while scrolling cannot change it. */
+@Composable
+fun SettingDropdown(
+    title: String,
+    hint: String?,
+    current: String,
+    options: List<Pair<Int, String>>,
+    onSelect: (Int) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            if (hint != null) Muted(hint, 11)
+        }
+        Box {
+            OutlinedButton(onClick = { open = true }) {
+                Text(current)
+                Spacer(Modifier.width(6.dp))
+                AppIcon(Ico.ChevronDown, iconSize = 16.dp)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (value, label) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            open = false
+                            onSelect(value)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun PanelHeader(title: String, onInfo: (() -> Unit)? = null) {
     Row(

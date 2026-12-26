@@ -459,3 +459,79 @@ fun detectDonationReset(hist: List<Snapshot>): Pair<Long, Long>? {
     }
     return found
 }
+
+// ------------------------------------------------------------------ this week's war + profile snapshots
+
+/** War numbers of the running war week (from the live race), or null when nobody has earned fame yet. */
+fun liveWarData(live: CurrentRace?): WarData? {
+    val parts = live?.clan?.participants.orEmpty().filter { it.tag != null }
+    if (parts.sumOf { it.fame } <= 0) return null
+    val stats = parts.associate { (it.tag ?: "") to WarStats(it.fame, it.decksUsed, 1) }
+    return WarData(stats, 1, emptyList(), emptyMap())
+}
+
+/** Battle results reduced to what is saved in the profile history: time, win/loss/draw and the trophy change. */
+fun battleResultsOf(views: List<BattleView>): List<BattleResult> =
+    views.filter { !it.isFriendly && it.timeMs != null }.map { v ->
+        BattleResult(
+            v.timeMs ?: 0L,
+            when (v.outcome) {
+                Outcome.WIN -> 1
+                Outcome.LOSS -> -1
+                Outcome.DRAW -> 0
+            },
+            v.me.trophyChange
+        )
+    }
+
+/**
+ * Builds a profile snapshot. Favourite card, card levels and card usage are never saved;
+ * battles are reduced to results; every other part follows the save options.
+ */
+fun makeProfileSnapshot(
+    p: Player,
+    warFame: Int?,
+    warDecks: Int?,
+    newBattles: List<BattleResult>,
+    s: Settings,
+    now: Long
+): ProfileSnapshot {
+    val years = p.badges.orEmpty().firstOrNull { it.name?.lowercase()?.contains("yearsplayed") == true }
+    return ProfileSnapshot(
+        time = now,
+        name = p.name,
+        expLevel = if (s.psRecords) p.expLevel else null,
+        trophies = if (s.psRecords) p.trophies else null,
+        bestTrophies = if (s.psRecords) p.bestTrophies else null,
+        wins = if (s.psRecords) p.wins else null,
+        losses = if (s.psRecords) p.losses else null,
+        battleCount = if (s.psRecords) p.battleCount else null,
+        threeCrownWins = if (s.psRecords) p.threeCrownWins else null,
+        challengeMaxWins = if (s.psRecords) p.challengeMaxWins else null,
+        warDayWins = if (s.psRecords) p.warDayWins else null,
+        starPoints = if (s.psRecords) p.starPoints else null,
+        arena = if (s.psRecords) p.arena?.name else null,
+        donations = if (s.psDonations) p.donations else null,
+        donationsReceived = if (s.psDonations) p.donationsReceived else null,
+        totalDonations = if (s.psDonations) p.totalDonations else null,
+        role = if (s.psClan) p.role else null,
+        clanTag = if (s.psClan) p.clan?.tag else null,
+        clanName = if (s.psClan) p.clan?.name else null,
+        yearsPlayed = if (s.psClan) years?.level else null,
+        deck = if (s.psDeck) p.currentDeck.orEmpty().map { it.name }.takeIf { it.isNotEmpty() } else null,
+        warFame = if (s.psWar) warFame else null,
+        warDecks = if (s.psWar) warDecks else null,
+        battles = if (s.psBattles && newBattles.isNotEmpty()) newBattles else null
+    )
+}
+
+/** Series of one number over time from saved profile snapshots. metric: 0 trophies, 1 wins, 2 total donated. */
+fun profileSeries(snaps: List<ProfileSnapshot>, metric: Int): List<Pair<Long, Int>> =
+    snaps.mapNotNull { sn ->
+        val v = when (metric) {
+            0 -> sn.trophies
+            1 -> sn.wins
+            else -> sn.totalDonations
+        } ?: return@mapNotNull null
+        sn.time to v
+    }

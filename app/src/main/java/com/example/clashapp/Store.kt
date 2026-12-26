@@ -24,7 +24,15 @@ data class Settings(
     val schedWar: Boolean = true,         // save just before the war week ends (Monday 10:00 UTC)
     val schedDonation: Boolean = true,    // save just before donations reset (Sunday midnight GMT)
     val schedLeadMin: Int = 10,           // how many minutes before the moment
-    val schedNotify: Boolean = false      // wake up on time and show a short "updating" notification
+    val schedNotify: Boolean = false,     // wake up on time and show a short "updating" notification
+    val savePlayers: Boolean = true,      // background / scheduled saves also save starred players
+    // what a profile snapshot contains
+    val psRecords: Boolean = true,        // trophies, wins, losses, 3-crown wins, stars, arena ...
+    val psBattles: Boolean = true,        // recent battles: only win/loss and trophy change
+    val psDonations: Boolean = true,
+    val psClan: Boolean = true,           // clan, role, years played
+    val psDeck: Boolean = true,           // names of the 8 cards (no levels)
+    val psWar: Boolean = true             // war fame and decks from the clan's war log
 )
 
 data class Star(val tag: String, val name: String, val isClan: Boolean)
@@ -58,6 +66,46 @@ data class SnapMember(
 
 data class StorageInfo(val clanBytes: Long, val totalBytes: Long)
 
+/** One battle, reduced to what is worth keeping: when, win/loss/draw and the trophy change. */
+data class BattleResult(val time: Long, val outcome: Int, val trophyChange: Int?)   // outcome: 1 win, -1 loss, 0 draw
+
+/** A saved look at one player's profile. Every part can be switched off in the save options. */
+data class ProfileSnapshot(
+    val time: Long,
+    val name: String,
+    // records
+    val expLevel: Int? = null,
+    val trophies: Int? = null,
+    val bestTrophies: Int? = null,
+    val wins: Int? = null,
+    val losses: Int? = null,
+    val battleCount: Int? = null,
+    val threeCrownWins: Int? = null,
+    val challengeMaxWins: Int? = null,
+    val warDayWins: Int? = null,
+    val starPoints: Int? = null,
+    val arena: String? = null,
+    // donations
+    val donations: Int? = null,
+    val donationsReceived: Int? = null,
+    val totalDonations: Int? = null,
+    // clan
+    val role: String? = null,
+    val clanTag: String? = null,
+    val clanName: String? = null,
+    val yearsPlayed: Int? = null,
+    // deck (card names only)
+    val deck: List<String>? = null,
+    // war (last 5 wars)
+    val warFame: Int? = null,
+    val warDecks: Int? = null,
+    // results of battles played since the previous saved snapshot
+    val battles: List<BattleResult>? = null,
+    val keep: Boolean? = null,
+    val note: String? = null,
+    val merged: Int? = null
+)
+
 class Store(context: Context) {
     private val ctx = context.applicationContext
     private val prefs = ctx.getSharedPreferences("clash_prefs", Context.MODE_PRIVATE)
@@ -82,7 +130,14 @@ class Store(context: Context) {
             schedWar = prefs.getBoolean("schedWar", d.schedWar),
             schedDonation = prefs.getBoolean("schedDonation", d.schedDonation),
             schedLeadMin = prefs.getInt("schedLeadMin", d.schedLeadMin),
-            schedNotify = prefs.getBoolean("schedNotify", d.schedNotify)
+            schedNotify = prefs.getBoolean("schedNotify", d.schedNotify),
+            savePlayers = prefs.getBoolean("savePlayers", d.savePlayers),
+            psRecords = prefs.getBoolean("psRecords", d.psRecords),
+            psBattles = prefs.getBoolean("psBattles", d.psBattles),
+            psDonations = prefs.getBoolean("psDonations", d.psDonations),
+            psClan = prefs.getBoolean("psClan", d.psClan),
+            psDeck = prefs.getBoolean("psDeck", d.psDeck),
+            psWar = prefs.getBoolean("psWar", d.psWar)
         )
     }
 
@@ -103,6 +158,13 @@ class Store(context: Context) {
             .putBoolean("schedDonation", s.schedDonation)
             .putInt("schedLeadMin", s.schedLeadMin)
             .putBoolean("schedNotify", s.schedNotify)
+            .putBoolean("savePlayers", s.savePlayers)
+            .putBoolean("psRecords", s.psRecords)
+            .putBoolean("psBattles", s.psBattles)
+            .putBoolean("psDonations", s.psDonations)
+            .putBoolean("psClan", s.psClan)
+            .putBoolean("psDeck", s.psDeck)
+            .putBoolean("psWar", s.psWar)
             .apply()
     }
 
@@ -306,12 +368,18 @@ class Store(context: Context) {
             .map { it.substringBefore('.') }
             .distinct()
 
+    private fun clanNames(): List<String> = allNames().filter { !it.startsWith("p_") }
+    private fun playerNames(): List<String> = allNames().filter { it.startsWith("p_") }
+
     /** Applies only the retention setting (drops what is older than the chosen number of days). */
     fun pruneAll(s: Settings, now: Long) {
         synchronized(LOCK) {
             val cutoff = if (s.retentionDays > 0) now - s.retentionDays * 86_400_000L else Long.MIN_VALUE
-            for (name in allNames()) {
+            for (name in clanNames()) {
                 writeSplit(name, readAll(name).filter { it.time >= cutoff }, now)
+            }
+            for (name in playerNames()) {
+                writeProfiles(name, readProfiles(name).filter { it.time >= cutoff }, now)
             }
         }
     }
@@ -331,6 +399,119 @@ class Store(context: Context) {
 
     fun setScheduledDone(event: String, target: Long) {
         prefs.edit().putLong("schedDone_$event", target).apply()
+    }
+
+    // ---------------- profile history (same layout, files start with "p_") ----------------
+
+    private fun pName(tag: String) = "p_" + nameOf(tag)
+
+    private fun <T> parseAs(line: String, c: Class<T>): T? {
+        if (line.isBlank()) return null
+        return try {
+            gson.fromJson(line, c)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun <T> readPlainAs(f: File, c: Class<T>): List<T> {
+        if (!f.exists()) return emptyList()
+        return try {
+            f.useLines { seq -> seq.mapNotNull { parseAs(it, c) }.toList() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun <T> readArchiveAs(f: File, c: Class<T>): List<T> {
+        if (!f.exists()) return emptyList()
+        return try {
+            GZIPInputStream(FileInputStream(f)).bufferedReader().useLines { seq ->
+                seq.mapNotNull { parseAs(it, c) }.toList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun <T> writePlainAny(f: File, list: List<T>) {
+        if (list.isEmpty()) { f.delete(); return }
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(list.joinToString("") { gson.toJson(it) + "\n" })
+        swap(tmp, f)
+    }
+
+    private fun <T> writeGzAny(f: File, list: List<T>) {
+        if (list.isEmpty()) { f.delete(); return }
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        GZIPOutputStream(FileOutputStream(tmp)).bufferedWriter().use { w ->
+            for (item in list) {
+                w.write(gson.toJson(item))
+                w.newLine()
+            }
+        }
+        swap(tmp, f)
+    }
+
+    private fun readProfiles(name: String): List<ProfileSnapshot> =
+        (readArchiveAs(archFile(name), ProfileSnapshot::class.java) +
+            readPlainAs(tailFile(name), ProfileSnapshot::class.java))
+            .distinctBy { it.time }
+            .sortedBy { it.time }
+
+    private fun writeProfiles(name: String, list: List<ProfileSnapshot>, now: Long) {
+        val cut = now - 86_400_000L
+        writeGzAny(archFile(name), list.filter { it.time < cut })
+        writePlainAny(tailFile(name), list.filter { it.time >= cut })
+    }
+
+    fun loadProfileSnapshots(tag: String): List<ProfileSnapshot> =
+        synchronized(LOCK) { readProfiles(pName(tag)) }
+
+    fun lastProfileSnapshot(tag: String): ProfileSnapshot? =
+        synchronized(LOCK) { readProfiles(pName(tag)).lastOrNull() }
+
+    fun addProfileSnapshot(tag: String, snap: ProfileSnapshot, s: Settings) {
+        synchronized(LOCK) {
+            val name = pName(tag)
+            tailFile(name).appendText(gson.toJson(snap) + "\n")
+            val key = "compact_$name"
+            val last = prefs.getLong(key, 0L)
+            if (snap.time - last >= 86_400_000L || tailFile(name).length() >= 2_000_000L) {
+                writeProfiles(name, compactProfiles(readProfiles(name), s, snap.time), snap.time)
+                prefs.edit().putLong(key, snap.time).apply()
+            }
+        }
+    }
+
+    fun deleteProfileSnapshot(tag: String, time: Long) {
+        synchronized(LOCK) {
+            val name = pName(tag)
+            writeProfiles(name, readProfiles(name).filter { it.time != time }, System.currentTimeMillis())
+        }
+    }
+
+    fun clearProfileHistory(tag: String) {
+        synchronized(LOCK) {
+            val name = pName(tag)
+            tailFile(name).delete()
+            archFile(name).delete()
+        }
+    }
+
+    fun profileSizeBytes(tag: String): Long {
+        val name = pName(tag)
+        return tailFile(name).length() + archFile(name).length()
+    }
+
+    fun exportProfileJson(tag: String): String =
+        synchronized(LOCK) { gson.toJson(readProfiles(pName(tag))) }
+
+    /** Time of the newest battle result already saved for this player, so results are never saved twice. */
+    fun lastBattleSaved(tag: String): Long = prefs.getLong("battleSaved_" + nameOf(tag), 0L)
+
+    fun setLastBattleSaved(tag: String, time: Long) {
+        prefs.edit().putLong("battleSaved_" + nameOf(tag), time).apply()
     }
 
     fun lastWarFetch(clanTag: String): Long = prefs.getLong("warFetch_" + nameOf(clanTag), 0L)

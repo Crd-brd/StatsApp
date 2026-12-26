@@ -112,6 +112,7 @@ data class LiveParticipant(
 data class Battle(
     val type: String?,
     val battleTime: String?,
+    val arena: Arena?,
     val gameMode: GameMode?,
     val team: List<BattleSide>?,
     val opponent: List<BattleSide>?
@@ -123,7 +124,12 @@ data class BattleSide(
     val startingTrophies: Int?,
     val trophyChange: Int?,
     val crowns: Int,
-    val cards: List<BattleCard>?
+    val cards: List<BattleCard>?,
+    val supportCards: List<BattleCard>?,        // tower troop, e.g. Tower Princess
+    val clan: ClanInfo?,
+    val elixirLeaked: Double?,
+    val kingTowerHitPoints: Int?,
+    val princessTowersHitPoints: List<Int>?
 )
 data class BattleCard(
     val name: String?,

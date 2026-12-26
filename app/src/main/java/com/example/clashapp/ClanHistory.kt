@@ -46,8 +46,8 @@ private fun HistorySummary(vm: MainViewModel, hist: List<Snapshot>) {
             Muted("No snapshots saved for this clan yet. Save one now, or turn on background updates in Settings (clan must be starred).")
         } else {
             InfoRow("Snapshots", "${hist.size}")
-            InfoRow("Oldest", fmtDate(hist.first().time))
             InfoRow("Latest", fmtDate(hist.last().time))
+            InfoRow("Oldest", fmtDate(hist.first().time))
         }
         Button(onClick = { vm.saveSnapshotNow() }, modifier = Modifier.fillMaxWidth()) {
             AppIcon(Ico.Save, iconSize = 18.dp)
@@ -74,7 +74,7 @@ private fun SaveOptions(vm: MainViewModel) {
             vm.updateSettings(s.copy(saveClanStats = it))
         }
         Spacer(Modifier.height(4.dp))
-        RetentionChips(vm)
+        RetentionPicker(vm)
         Muted("Older data is thinned automatically: everything for 24 hours, hourly for a week, then one per day. That keeps \"Forever\" small.", 11)
     }
 }
@@ -247,17 +247,34 @@ private fun ClearHistory(vm: MainViewModel) {
 
 /** Retention picker used on the History page and in Settings. 0 = keep forever. */
 @Composable
-internal fun RetentionChips(vm: MainViewModel) {
+internal fun RetentionPicker(vm: MainViewModel) {
     val s = vm.settings
-    Muted("Keep history for")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(listOf(30, 90, 180, 365, 0)) { d ->
-            FilterChip(
-                selected = s.retentionDays == d,
-                onClick = { vm.updateSettings(s.copy(retentionDays = d)) },
-                label = { Text(if (d == 0) "Forever" else "$d days") }
-            )
-        }
+    var pending by remember { mutableStateOf<Int?>(null) }
+    fun label(d: Int) = if (d == 0) "Forever" else "$d days"
+
+    SettingDropdown(
+        title = "Keep history for",
+        hint = "Older saves are deleted",
+        current = label(s.retentionDays),
+        options = listOf(30, 90, 180, 365, 0).map { it to label(it) }
+    ) { d ->
+        val shorter = d != 0 && (s.retentionDays == 0 || d < s.retentionDays)
+        if (shorter) pending = d else vm.updateSettings(s.copy(retentionDays = d))
+    }
+
+    pending?.let { d ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Delete older history?") },
+            text = { Text("Saves older than $d days will be deleted from this phone. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.updateSettings(s.copy(retentionDays = d))
+                    pending = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -279,16 +296,12 @@ private fun StoragePanel(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
         if (hist.isNotEmpty()) InfoRow("Oldest save", fmtDate(hist.first().time))
 
         Spacer(Modifier.height(4.dp))
-        Muted("Merge days older than")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(3, 7, 14, 30).forEach { d ->
-                FilterChip(
-                    selected = s.mergeAfterDays == d,
-                    onClick = { vm.updateSettings(s.copy(mergeAfterDays = d)) },
-                    label = { Text("$d days") }
-                )
-            }
-        }
+        SettingDropdown(
+            title = "Merge days older than",
+            hint = null,
+            current = "${s.mergeAfterDays} days",
+            options = listOf(3, 7, 14, 30).map { it to "$it days" }
+        ) { vm.updateSettings(s.copy(mergeAfterDays = it)) }
         Muted(
             "Last 24 hours: every save. Up to ${s.mergeAfterDays} days: one save per 3 hours. " +
                 "Older: one save per day (your local midnight). Manual and scheduled saves are never merged. " +
