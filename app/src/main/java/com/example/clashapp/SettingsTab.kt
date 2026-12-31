@@ -40,6 +40,9 @@ private fun SettingsMain(vm: MainViewModel) {
         if (!granted) vm.toast = "Notifications are blocked for StatsApp, so this option stays off"
     }
     var confirmClear by remember { mutableStateOf(false) }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportAllHistory(uri)
+    }
 
     Column(
         Modifier
@@ -270,6 +273,10 @@ private fun SettingsMain(vm: MainViewModel) {
             PanelTitle("Saved data")
             Muted("History uses ${vm.historySizeKb()} KB on this phone.")
             RetentionPicker(vm)
+            Muted("Export every saved clan and player history into one portable, checksummed JSON backup. Exporting does not delete or change saved history.", 11)
+            ActionButton("Export all history", Modifier.fillMaxWidth(), icon = Ico.Download, primary = true) {
+                backupLauncher.launch("StatsApp-backup.json")
+            }
             OutlinedButton(onClick = { confirmClear = true }) { Text("Delete all history") }
         }
 

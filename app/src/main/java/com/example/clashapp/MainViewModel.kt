@@ -3,6 +3,9 @@ package com.example.clashapp
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -455,6 +458,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             toast = if (ok) "History exported" else "Export failed"
+        }
+    }
+
+    /** Exports every locally saved clan and player history into one checksummed JSON backup. */
+    fun exportAllHistory(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    val (json, details) = store.createAllHistoryBackup()
+                    val temp = File(ctx.cacheDir, "statsapp-backup.tmp")
+                    try {
+                        FileOutputStream(temp).use { stream ->
+                            stream.write(json.toByteArray(Charsets.UTF_8))
+                            stream.fd.sync()
+                        }
+                        val output = ctx.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Could not open the selected destination")
+                        output.use { out -> FileInputStream(temp).use { input -> input.copyTo(out) } }
+                    } finally { temp.delete() }
+                    details
+                }
+                toast = "Backup exported: ${summary.clanCount} clans, ${summary.playerCount} players, ${summary.clanSnapshots + summary.playerSnapshots} snapshots"
+            } catch (e: Exception) {
+                toast = "Backup failed: ${e.message ?: "could not read all history"}"
+            }
         }
     }
 

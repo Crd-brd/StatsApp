@@ -6,6 +6,11 @@ import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -65,6 +70,21 @@ data class SnapMember(
 )
 
 data class StorageInfo(val clanBytes: Long, val totalBytes: Long)
+
+/** One identifiable history section in a portable backup. */
+data class ClanHistoryBackup(val clan_tag: String, val snapshots: List<Snapshot>)
+data class PlayerHistoryBackup(val player_tag: String, val snapshots: List<ProfileSnapshot>)
+data class BackupCounts(val clans: Int, val players: Int, val clan_snapshots: Int, val player_snapshots: Int)
+private data class BackupPayload(
+    val format: String = "statsapp-backup",
+    val version: Int = 1,
+    val exported_at: String,
+    val counts: BackupCounts,
+    val clan_histories: List<ClanHistoryBackup>,
+    val player_histories: List<PlayerHistoryBackup>
+)
+private data class CompleteBackup(val payload: BackupPayload, val sha256: String)
+data class BackupSummary(val clanCount: Int, val playerCount: Int, val clanSnapshots: Int, val playerSnapshots: Int, val bytes: Long)
 
 /** One battle, reduced to what is worth keeping: when, win/loss/draw and the trophy change. */
 data class BattleResult(val time: Long, val outcome: Int, val trophyChange: Int?)   // outcome: 1 win, -1 loss, 0 draw
@@ -393,6 +413,53 @@ class Store(context: Context) {
 
     fun exportJson(clanTag: String): String =
         synchronized(LOCK) { gson.toJson(readAll(nameOf(clanTag))) }
+
+    /** Builds a portable backup of every saved history without migrating or rewriting source files. */
+    fun createAllHistoryBackup(): Pair<String, BackupSummary> = synchronized(LOCK) {
+        fun <T> strictLines(file: File, parser: (String) -> T?): List<T> {
+            if (!file.exists()) return emptyList()
+            val result = ArrayList<T>()
+            file.useLines { lines -> lines.forEach { line ->
+                if (line.isNotBlank()) result += (parser(line) ?: throw IllegalStateException("Unreadable history file: ${file.name}"))
+            } }
+            return result
+        }
+        fun strictClan(name: String): List<Snapshot> {
+            val archived = if (archFile(name).exists()) GZIPInputStream(FileInputStream(archFile(name))).bufferedReader().useLines { lines ->
+                lines.filter { it.isNotBlank() }.map { gson.fromJson(it, Snapshot::class.java) ?: throw IllegalStateException("Invalid archive: $name") }.toList()
+            } else emptyList()
+            val recent = strictLines(tailFile(name)) { gson.fromJson(it, Snapshot::class.java) }
+            val legacy = if (legacyFile(name).exists()) {
+                val type = object : TypeToken<List<Snapshot>>() {}.type
+                gson.fromJson<List<Snapshot>>(legacyFile(name).readText(), type) ?: throw IllegalStateException("Invalid legacy history: $name")
+            } else emptyList()
+            return (archived + recent + legacy).distinctBy { it.time }.sortedBy { it.time }
+        }
+        fun strictPlayer(name: String): List<ProfileSnapshot> {
+            val archived = if (archFile(name).exists()) GZIPInputStream(FileInputStream(archFile(name))).bufferedReader().useLines { lines ->
+                lines.filter { it.isNotBlank() }.map { gson.fromJson(it, ProfileSnapshot::class.java) ?: throw IllegalStateException("Invalid player archive: $name") }.toList()
+            } else emptyList()
+            val recent = strictLines(tailFile(name)) { gson.fromJson(it, ProfileSnapshot::class.java) }
+            return (archived + recent).distinctBy { it.time }.sortedBy { it.time }
+        }
+        val names = allNames()
+        val clans = names.filterNot { it.startsWith("p_") }.map { name ->
+            ClanHistoryBackup("#" + name, strictClan(name))
+        }.filter { it.snapshots.isNotEmpty() }
+        val players = names.filter { it.startsWith("p_") }.map { name ->
+            PlayerHistoryBackup("#" + name.removePrefix("p_"), strictPlayer(name))
+        }.filter { it.snapshots.isNotEmpty() }
+        val counts = BackupCounts(clans.size, players.size, clans.sumOf { it.snapshots.size }, players.sumOf { it.snapshots.size })
+        val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        val payload = BackupPayload(exported_at = timestamp, counts = counts, clan_histories = clans, player_histories = players)
+        val checksum = MessageDigest.getInstance("SHA-256")
+            .digest(gson.toJson(payload).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val json = gson.toJson(CompleteBackup(payload, checksum))
+        json to BackupSummary(counts.clans, counts.players, counts.clan_snapshots, counts.player_snapshots, json.toByteArray(Charsets.UTF_8).size.toLong())
+    }
 
     /** The planned moment of the scheduled save that was completed last (so it is not saved twice). */
     fun scheduledDone(event: String): Long = prefs.getLong("schedDone_$event", 0L)
