@@ -39,12 +39,12 @@ private fun SettingsMain(vm: MainViewModel) {
         vm.updateSettings(vm.settings.copy(schedNotify = granted))
         if (!granted) vm.toast = "Notifications are blocked for StatsApp, so this option stays off"
     }
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }\n    var legacyTag by remember { mutableStateOf("") }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportAllHistory(uri)
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importAllHistory(uri)
+        if (uri != null) vm.importAllHistory(uri, legacyTag)
     }
 
     Column(
@@ -280,7 +280,7 @@ private fun SettingsMain(vm: MainViewModel) {
             ActionButton("Export all history", Modifier.fillMaxWidth(), icon = Ico.Download, primary = true) {
                 backupLauncher.launch("StatsApp-backup.json")
             }
-            OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }) {
+            OutlinedTextField(value = legacyTag, onValueChange = { legacyTag = it }, label = { Text("Tag for older individual exports (optional)") }, supportingText = { Text("Only needed for old clan/player JSON files; unified backups include their tags.") }, singleLine = true, modifier = Modifier.fillMaxWidth())\n            OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }) {
                 Text("Import / restore backup")
             }
             Muted("Restore checks the backup checksum first, then merges histories. Existing snapshots are kept when timestamps overlap; importing the same backup again is safe.", 11)

@@ -488,7 +488,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Validates a complete backup, then merges it without replacing existing timestamps. */
-    fun importAllHistory(uri: Uri) {
+    fun importAllHistory(uri: Uri, legacyTag: String? = null) {
         viewModelScope.launch {
             try {
                 val summary = withContext(Dispatchers.IO) {
@@ -509,7 +509,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         output.toByteArray()
                     }
-                    store.restoreAllHistoryBackup(String(bytes, Charsets.UTF_8))
+                    val json = String(bytes, Charsets.UTF_8)\n                    if (json.trimStart().startsWith("[")) store.restoreLegacyHistoryJson(json, legacyTag.orEmpty())\n                    else store.restoreAllHistoryBackup(json)
                 }
                 _clan.value.dataOrNull()?.let { refreshHistory(it.tag) }
                 if (curPlayer != null) loadProfileHistory()

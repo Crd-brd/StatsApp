@@ -598,6 +598,43 @@ class Store(context: Context) {
         )
     }
 
+    /**
+     * Restores older individual JSON exports. Their snapshot arrays did not include the
+     * clan/player tag, so the user supplies it for this compatibility path.
+     */
+    fun restoreLegacyHistoryJson(json: String, tag: String): BackupSummary = synchronized(LOCK) {
+        if (json.toByteArray(Charsets.UTF_8).size > 50L * 1024L * 1024L) throw IllegalStateException("Backup is larger than the 50 MB safety limit")
+        val cleanTag = nameOf(tag)
+        if (cleanTag.isBlank() || cleanTag != tag.removePrefix("#").uppercase()) throw IllegalStateException("Enter the exact clan or player tag used for this export")
+        val root = try { com.google.gson.JsonParser.parseString(json) } catch (e: Exception) { throw IllegalStateException("Legacy export JSON is invalid", e) }
+        if (!root.isJsonArray || root.asJsonArray.size() == 0) throw IllegalStateException("This is not an older individual history export")
+        val first = root.asJsonArray[0]
+        if (!first.isJsonObject) throw IllegalStateException("Legacy export contains an invalid snapshot")
+        val isClan = first.asJsonObject.has("clanName")
+        val isPlayer = first.asJsonObject.has("name") && !isClan
+        if (!isClan && !isPlayer) throw IllegalStateException("Could not identify this legacy export as clan or player history")
+        val now = System.currentTimeMillis()
+        if (isClan) {
+            val type = object : TypeToken<List<Snapshot>>() {}.type
+            val snapshots = try { gson.fromJson<List<Snapshot>>(json, type) } catch (e: Exception) { throw IllegalStateException("Clan export could not be parsed", e) }
+                ?: throw IllegalStateException("Clan export is empty")
+            if (snapshots.isEmpty() || snapshots.any { it.time <= 0L || it.clanName.isBlank() }) throw IllegalStateException("Clan export contains invalid snapshots")
+            if (snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) throw IllegalStateException("Clan export contains conflicting snapshots at the same time")
+            val merged = (readAll(cleanTag) + snapshots).distinctBy { it.time }.sortedBy { it.time }
+            writeSplit(cleanTag, merged, now)
+            BackupSummary(1, 0, merged.size, 0, json.toByteArray(Charsets.UTF_8).size.toLong())
+        } else {
+            val type = object : TypeToken<List<ProfileSnapshot>>() {}.type
+            val snapshots = try { gson.fromJson<List<ProfileSnapshot>>(json, type) } catch (e: Exception) { throw IllegalStateException("Player export could not be parsed", e) }
+                ?: throw IllegalStateException("Player export is empty")
+            if (snapshots.isEmpty() || snapshots.any { it.time <= 0L || it.name.isBlank() }) throw IllegalStateException("Player export contains invalid snapshots")
+            if (snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) throw IllegalStateException("Player export contains conflicting snapshots at the same time")
+            val merged = (readProfiles("p_" + cleanTag) + snapshots).distinctBy { it.time }.sortedBy { it.time }
+            writeProfiles("p_" + cleanTag, merged, now)
+            BackupSummary(0, 1, 0, merged.size, json.toByteArray(Charsets.UTF_8).size.toLong())
+        }
+    }
+
     /** The planned moment of the scheduled save that was completed last (so it is not saved twice). */
     fun scheduledDone(event: String): Long = prefs.getLong("schedDone_$event", 0L)
 
