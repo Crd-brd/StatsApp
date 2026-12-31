@@ -224,19 +224,20 @@ class Store(context: Context) {
 
     private fun parseLine(line: String): Snapshot? {
         if (line.isBlank()) return null
-        return try {
-            gson.fromJson(line, Snapshot::class.java)
-        } catch (e: Exception) {
-            null
-        }
+        return gson.fromJson(line, Snapshot::class.java)
+            ?: throw IllegalStateException("Invalid snapshot record")
     }
 
     private fun readPlain(f: File): List<Snapshot> {
         if (!f.exists()) return emptyList()
-        return try {
-            f.useLines { seq -> seq.mapNotNull { parseLine(it) }.toList() }
-        } catch (e: Exception) {
-            emptyList()
+        return f.useLines { seq ->
+            seq.mapNotNull { line ->
+                if (line.isBlank()) null else try {
+                    parseLine(line)
+                } catch (e: Exception) {
+                    throw IllegalStateException("Unreadable history record in ${f.name}", e)
+                }
+            }.toList()
         }
     }
 
@@ -244,17 +245,39 @@ class Store(context: Context) {
         if (!f.exists()) return emptyList()
         return try {
             GZIPInputStream(FileInputStream(f)).bufferedReader().useLines { seq ->
-                seq.mapNotNull { parseLine(it) }.toList()
+                seq.mapNotNull { line ->
+                    if (line.isBlank()) null else try {
+                        parseLine(line)
+                    } catch (e: Exception) {
+                        throw IllegalStateException("Unreadable archived history record in ${f.name}", e)
+                    }
+                }.toList()
             }
         } catch (e: Exception) {
-            emptyList()
+            throw IllegalStateException("Could not read history archive ${f.name}", e)
         }
     }
 
+    /**
+     * Replace a file without deleting the last known-good copy first.
+     * The backup is retained if a replacement cannot be completed.
+     */
     private fun swap(tmp: File, f: File) {
+        val backup = File(f.parentFile, f.name + ".bak")
+        if (backup.exists() && !backup.delete()) {
+            throw IllegalStateException("Could not clear stale backup for ${f.name}")
+        }
+        if (f.exists() && !f.renameTo(backup)) {
+            throw IllegalStateException("Could not protect existing history file ${f.name}")
+        }
         if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
+            if (backup.exists() && !backup.renameTo(f)) {
+                throw IllegalStateException("Replacement failed and previous history could not be restored: ${f.name}")
+            }
+            throw IllegalStateException("Could not install replacement history file ${f.name}")
+        }
+        if (backup.exists() && !backup.delete()) {
+            // New file is already safely installed; a leftover backup is harmless and recoverable.
         }
     }
 
@@ -281,16 +304,23 @@ class Store(context: Context) {
     private fun migrateLegacy(name: String) {
         val legacy = legacyFile(name)
         if (!legacy.exists()) return
-        try {
-            val type = object : TypeToken<List<Snapshot>>() {}.type
-            val old = gson.fromJson<List<Snapshot>>(legacy.readText(), type).orEmpty()
-            if (old.isNotEmpty()) {
-                tailFile(name).appendText(old.joinToString("") { gson.toJson(it) + "\n" })
-            }
+        val type = object : TypeToken<List<Snapshot>>() {}.type
+        val old = try {
+            gson.fromJson<List<Snapshot>>(legacy.readText(), type)
+                ?: throw IllegalStateException("Legacy history is empty or invalid: ${legacy.name}")
         } catch (e: Exception) {
-            // ignore unreadable legacy data
+            throw IllegalStateException("Could not migrate legacy history ${legacy.name}; original file was preserved", e)
         }
-        legacy.delete()
+        // Append only records not already present. If the process stops before deleting the
+        // legacy file, the next migration is idempotent.
+        val existingTimes = (readArchive(archFile(name)) + readPlain(tailFile(name))).map { it.time }.toHashSet()
+        val missing = old.filter { it.time !in existingTimes }
+        if (missing.isNotEmpty()) {
+            tailFile(name).appendText(missing.joinToString("") { gson.toJson(it) + "\n" })
+        }
+        if (!legacy.delete() && legacy.exists()) {
+            throw IllegalStateException("Migrated history but could not remove legacy file ${legacy.name}")
+        }
     }
 
     private fun readAll(name: String): List<Snapshot> {
@@ -474,19 +504,20 @@ class Store(context: Context) {
 
     private fun <T> parseAs(line: String, c: Class<T>): T? {
         if (line.isBlank()) return null
-        return try {
-            gson.fromJson(line, c)
-        } catch (e: Exception) {
-            null
-        }
+        return gson.fromJson(line, c)
+            ?: throw IllegalStateException("Invalid ${c.simpleName} record")
     }
 
     private fun <T> readPlainAs(f: File, c: Class<T>): List<T> {
         if (!f.exists()) return emptyList()
-        return try {
-            f.useLines { seq -> seq.mapNotNull { parseAs(it, c) }.toList() }
-        } catch (e: Exception) {
-            emptyList()
+        return f.useLines { seq ->
+            seq.mapNotNull { line ->
+                if (line.isBlank()) null else try {
+                    parseAs(line, c)
+                } catch (e: Exception) {
+                    throw IllegalStateException("Unreadable history record in ${f.name}", e)
+                }
+            }.toList()
         }
     }
 
@@ -494,10 +525,16 @@ class Store(context: Context) {
         if (!f.exists()) return emptyList()
         return try {
             GZIPInputStream(FileInputStream(f)).bufferedReader().useLines { seq ->
-                seq.mapNotNull { parseAs(it, c) }.toList()
+                seq.mapNotNull { line ->
+                    if (line.isBlank()) null else try {
+                        parseAs(line, c)
+                    } catch (e: Exception) {
+                        throw IllegalStateException("Unreadable archived record in ${f.name}", e)
+                    }
+                }.toList()
             }
         } catch (e: Exception) {
-            emptyList()
+            throw IllegalStateException("Could not read history archive ${f.name}", e)
         }
     }
 
