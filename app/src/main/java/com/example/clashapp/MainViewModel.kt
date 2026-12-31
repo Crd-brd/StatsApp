@@ -6,6 +6,7 @@ import android.net.Uri
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -482,6 +483,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toast = "Backup exported: ${summary.clanCount} clans, ${summary.playerCount} players, ${summary.clanSnapshots + summary.playerSnapshots} snapshots"
             } catch (e: Exception) {
                 toast = "Backup failed: ${e.message ?: "could not read all history"}"
+            }
+        }
+    }
+
+    /** Validates a complete backup, then merges it without replacing existing timestamps. */
+    fun importAllHistory(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    val input = ctx.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Could not open the selected backup")
+                    val bytes = input.use { stream ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 50 * 1024 * 1024) {
+                                throw IllegalStateException("Backup is larger than the 50 MB safety limit")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    store.restoreAllHistoryBackup(String(bytes, Charsets.UTF_8))
+                }
+                _clan.value.dataOrNull()?.let { refreshHistory(it.tag) }
+                if (curPlayer != null) loadProfileHistory()
+                toast = "Restore merged: ${summary.clanSnapshots + summary.playerSnapshots} snapshots across ${summary.clanCount} clans and ${summary.playerCount} players. Existing records were kept."
+            } catch (e: Exception) {
+                toast = "Restore failed: ${e.message ?: "backup could not be read"}"
             }
         }
     }
