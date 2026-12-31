@@ -1,5 +1,6 @@
 package com.example.clashapp
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,46 +11,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The cardboard box with a tape strip and three bars. */
+/** The supplied StatsApp shield logo, shared by the splash and centered search screen. */
 @Composable
 fun LogoMark(size: Dp) {
-    Box(
-        Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.22f))
-            .background(Cardboard)
-    ) {
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = size * 0.18f)
-                .height(size * 0.60f),
-            horizontalArrangement = Arrangement.spacedBy(size * 0.07f),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            listOf(0.43f, 0.70f, 1f).forEach { h ->
-                Box(
-                    Modifier
-                        .width(size * 0.15f)
-                        .fillMaxHeight(h)
-                        .clip(RoundedCornerShape(size * 0.04f))
-                        .background(CardboardDark)
-                )
-            }
-        }
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .width(size * 0.30f)
-                .height(size * 0.12f)
-                .background(CardboardTape)
-        )
-    }
+    Image(
+        painter = painterResource(R.drawable.statsapp_logo),
+        contentDescription = "StatsApp logo",
+        modifier = Modifier.size(size),
+        contentScale = ContentScale.Fit
+    )
 }
 
 /** Full logo: mark, large "StatsApp", small "by cardboard". */
