@@ -263,9 +263,12 @@ class Store(context: Context) {
      * The backup is retained if a replacement cannot be completed.
      */
     private fun swap(tmp: File, f: File) {
-        val backup = File(f.parentFile, f.name + ".bak")
-        if (backup.exists() && !backup.delete()) {
-            throw IllegalStateException("Could not clear stale backup for ${f.name}")
+        // Never delete an older recovery copy just to make room for this replacement.
+        var backup = File(f.parentFile, f.name + ".bak." + System.currentTimeMillis())
+        var suffix = 1
+        while (backup.exists()) {
+            backup = File(f.parentFile, f.name + ".bak." + System.currentTimeMillis() + ".$suffix")
+            suffix++
         }
         if (f.exists() && !f.renameTo(backup)) {
             throw IllegalStateException("Could not protect existing history file ${f.name}")
@@ -276,9 +279,8 @@ class Store(context: Context) {
             }
             throw IllegalStateException("Could not install replacement history file ${f.name}")
         }
-        if (backup.exists() && !backup.delete()) {
-            // New file is already safely installed; a leftover backup is harmless and recoverable.
-        }
+        // A successful replacement is complete; if cleanup fails, keep the dated recovery copy.
+        if (backup.exists()) backup.delete()
     }
 
     private fun writePlain(f: File, list: List<Snapshot>) {
@@ -313,10 +315,17 @@ class Store(context: Context) {
         }
         // Append only records not already present. If the process stops before deleting the
         // legacy file, the next migration is idempotent.
-        val existingTimes = (readArchive(archFile(name)) + readPlain(tailFile(name))).map { it.time }.toHashSet()
+        if (old.any { it.time <= 0L || it.clanName.isBlank() }) {
+            throw IllegalStateException("Legacy history contains invalid records: ${legacy.name}; original file was preserved")
+        }
+        val archived = readArchive(archFile(name))
+        val recent = readPlain(tailFile(name))
+        val existingTimes = (archived + recent).map { it.time }.toHashSet()
         val missing = old.filter { it.time !in existingTimes }
         if (missing.isNotEmpty()) {
-            tailFile(name).appendText(missing.joinToString("") { gson.toJson(it) + "\n" })
+            // Rewrite the recent file through a temporary file rather than appending a
+            // potentially partial line. Keep the legacy source until replacement succeeds.
+            writePlain(tailFile(name), (recent + missing).distinctBy { it.time }.sortedBy { it.time })
         }
         if (!legacy.delete() && legacy.exists()) {
             throw IllegalStateException("Migrated history but could not remove legacy file ${legacy.name}")
@@ -355,10 +364,10 @@ class Store(context: Context) {
             migrateLegacy(name)
             val tail = tailFile(name)
             val fromTail = if (tail.exists()) {
-                try {
-                    tail.useLines { seq -> seq.lastOrNull { it.isNotBlank() } }?.let { parseLine(it) }
-                } catch (e: Exception) {
-                    null
+                tail.useLines { seq -> seq.lastOrNull { it.isNotBlank() } }?.let { line ->
+                    try { parseLine(line) } catch (e: Exception) {
+                        throw IllegalStateException("Could not read newest history record in ${tail.name}", e)
+                    }
                 }
             } else null
             fromTail ?: readArchive(archFile(name)).lastOrNull()
