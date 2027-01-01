@@ -48,7 +48,7 @@ fun HomeTab(vm: MainViewModel) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x4822D3EE else 0x2422D3EE), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1750f), radius = 460f)))
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x40A78BFA else 0x20A78BFA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(80f, 1500f), radius = 380f)))
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val topSpace = ((maxHeight - 390.dp) / 2).coerceAtLeast(24.dp)
+            val topSpace = ((maxHeight - 448.dp) / 2).coerceAtLeast(24.dp)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -57,7 +57,7 @@ fun HomeTab(vm: MainViewModel) {
                 Image(
                     painter = painterResource(id = R.drawable.statsapp_logo),
                     contentDescription = "StatsApp",
-                    modifier = Modifier.size(115.dp),
+                    modifier = Modifier.size(173.dp),
                     contentScale = ContentScale.Fit
                 )
                 Spacer(Modifier.height(24.dp))
@@ -140,7 +140,7 @@ fun HomeTab(vm: MainViewModel) {
                         Box(Modifier.weight(1f)) {
                             if (expandedPanel == "starred") {
                                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                                    Column {
+                                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                                         if (entries.isEmpty()) {
                                             Text(if (vm.homeSearchIsClan) "No starred clans yet." else "No starred players yet.",
                                                 Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
