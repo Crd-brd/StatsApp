@@ -238,9 +238,17 @@ object BackgroundWakeScheduler {
             WorkManager.getInstance(ctx).cancelUniqueWork(WORK_NAME)
             return
         }
-        if (replace) am.cancel(pendingIntent(ctx))
+        val alarm = pendingIntent(ctx)
+        if (!replace && PendingIntent.getBroadcast(
+                ctx,
+                REQUEST_CODE,
+                Intent(ctx, BackgroundWakeReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            ) != null
+        ) return
+        if (replace) am.cancel(alarm)
         val triggerAt = System.currentTimeMillis() + notificationIntervalMillis(s.bgIntervalMinutes)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent(ctx))
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarm)
     }
 
     /** Called by the receiver: re-arm first, then queue the actual save as foreground work. */
