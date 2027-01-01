@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -68,13 +67,17 @@ fun HomeTab(vm: MainViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(5.dp, RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(26.dp))
                         .background(
-                            if (lightMode) Color(0x8FDCE9FF)
-                            else MaterialTheme.colorScheme.surface.copy(alpha = 0.38f),
+                            if (lightMode) Color(0x66DCE9FF)
+                            else MaterialTheme.colorScheme.surface.copy(alpha = 0.30f),
                             RoundedCornerShape(26.dp)
                         )
-                        .clip(RoundedCornerShape(26.dp))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+                            RoundedCornerShape(26.dp)
+                        )
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(
