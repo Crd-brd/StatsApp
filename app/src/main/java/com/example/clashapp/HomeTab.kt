@@ -33,7 +33,7 @@ fun HomeTab(vm: MainViewModel) {
     }
 
     var showAllRecent by remember { mutableStateOf(false) }
-    var showStarred by remember { mutableStateOf(false) }
+    var expandedPanel by remember { mutableStateOf<String?>(null) }
     val entries = vm.stars.filter { it.isClan == vm.homeSearchIsClan }
     val recent = vm.recentProfiles.filter { it.isClan == vm.homeSearchIsClan }
     val query = if (vm.homeSearchIsClan) vm.clanInput else vm.playerInput
@@ -45,148 +45,136 @@ fun HomeTab(vm: MainViewModel) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x267C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(650f, 1250f), radius = 560f)))
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2422D3EE), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1750f), radius = 460f)))
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x20A78BFA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(80f, 1500f), radius = 380f)))
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(26.dp))
-            Image(
-                painter = painterResource(id = R.drawable.statsapp_logo),
-                contentDescription = "StatsApp",
-                modifier = Modifier.size(104.dp),
-                contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.height(22.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                tonalElevation = 1.dp
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val topSpace = ((maxHeight - 390.dp) / 2).coerceAtLeast(24.dp)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
-                            shape = RoundedCornerShape(13.dp),
-                            color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent
+                Spacer(Modifier.height(topSpace))
+                Image(
+                    painter = painterResource(id = R.drawable.statsapp_logo),
+                    contentDescription = "StatsApp",
+                    modifier = Modifier.size(96.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.height(24.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 5.dp
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
-                            shape = RoundedCornerShape(13.dp),
-                            color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        placeholder = { Text(if (vm.homeSearchIsClan) "Search clan by name or tag" else "Search player by name or tag") },
-                        trailingIcon = {
-                            FilledIconButton(
-                                onClick = { if (vm.homeSearchIsClan) vm.searchClan() else vm.searchPlayer() },
-                                enabled = query.isNotBlank(),
-                                modifier = Modifier.padding(end = 4.dp)
-                            ) { AppIcon(Ico.Search, iconSize = 19.dp) }
-                        }
-                    )
-                }
-            }
-
-            if (recent.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recent", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    if (recent.size > 2) {
-                        TextButton(onClick = { showAllRecent = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                            Text("More", fontSize = 11.sp)
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recent.take(2).forEach { item ->
-                        Surface(
-                            modifier = Modifier.weight(1f).clickable { if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
-                        ) {
-                            Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                                Text(item.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Text(item.tag, maxLines = 1, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (recent.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { showStarred = !showStarred }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIcon(Ico.Star, iconSize = 18.dp, tint = accent)
-                        Spacer(Modifier.width(9.dp))
-                        Text(if (vm.homeSearchIsClan) "Starred clans" else "Starred players", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Spacer(Modifier.weight(1f))
-                        Text(entries.size.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Spacer(Modifier.width(7.dp))
-                        AppIcon(if (showStarred) Ico.ChevronUp else Ico.ChevronDown, iconSize = 17.dp)
-                    }
-                    if (showStarred) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                        if (entries.isEmpty()) {
-                            Text(
-                                if (vm.homeSearchIsClan) "No starred clans yet." else "No starred players yet.",
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
-                        } else {
-                            entries.forEachIndexed { index, entry ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable { if (entry.isClan) vm.openClan(entry.tag) else vm.openPlayer(entry.tag) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AppIcon(if (entry.isClan) Ico.Shield else Ico.User, iconSize = 19.dp, tint = accent)
-                                    Spacer(Modifier.width(11.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(entry.name, fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 14.sp)
-                                        Text(entry.tag, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                    }
-                                    AppIcon(Ico.ChevronRight, iconSize = 17.dp)
+                            Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
+                                shape = RoundedCornerShape(13.dp), color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                                 }
-                                if (index != entries.lastIndex) HorizontalDivider(
-                                    modifier = Modifier.padding(start = 44.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                )
+                            }
+                            Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
+                                shape = RoundedCornerShape(13.dp), color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
+                            placeholder = { Text(if (vm.homeSearchIsClan) "Search clan by name or tag" else "Search player by name or tag") },
+                            trailingIcon = {
+                                FilledIconButton(onClick = { if (vm.homeSearchIsClan) vm.searchClan() else vm.searchPlayer() },
+                                    enabled = query.isNotBlank(), modifier = Modifier.padding(end = 4.dp)) {
+                                    AppIcon(Ico.Search, iconSize = 19.dp)
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        Surface(Modifier.size(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
+                            shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(Ico.Star, iconSize = 19.dp, tint = accent)
+                                Spacer(Modifier.width(3.dp))
+                                AppIcon(if (expandedPanel == "starred") Ico.ChevronUp else Ico.ChevronDown, iconSize = 13.dp)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        if (recent.isNotEmpty()) {
+                            Surface(Modifier.size(48.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
+                                shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
+                                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(Ico.Repeat, iconSize = 19.dp, tint = accent)
+                                    Spacer(Modifier.width(3.dp))
+                                    AppIcon(if (expandedPanel == "recent") Ico.ChevronUp else Ico.ChevronDown, iconSize = 13.dp)
+                                }
                             }
                         }
                     }
                 }
+                if (expandedPanel != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.weight(1f)) {
+                            if (expandedPanel == "starred") {
+                                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+                                    Column {
+                                        if (entries.isEmpty()) {
+                                            Text(if (vm.homeSearchIsClan) "No starred clans yet." else "No starred players yet.",
+                                                Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                        } else entries.forEachIndexed { index, entry ->
+                                            Row(Modifier.fillMaxWidth().clickable { if (entry.isClan) vm.openClan(entry.tag) else vm.openPlayer(entry.tag) }
+                                                .padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                AppIcon(if (entry.isClan) Ico.Shield else Ico.User, iconSize = 17.dp, tint = accent)
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(entry.name, fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 12.sp)
+                                                    Text(entry.tag, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1)
+                                                }
+                                            }
+                                            if (index != entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            if (expandedPanel == "recent") {
+                                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+                                    Column {
+                                        recent.take(2).forEachIndexed { index, item ->
+                                            TextButton(onClick = { if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
+                                                Column(Modifier.fillMaxWidth()) {
+                                                    Text(item.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                                    Text(item.tag, maxLines = 1, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            if (index == 0 && recent.size > 1) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                        }
+                                        if (recent.size > 2) TextButton(onClick = { showAllRecent = true }, modifier = Modifier.align(Alignment.End)) {
+                                            Text("More", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(18.dp))
         }
 
         if (showAllRecent) {
