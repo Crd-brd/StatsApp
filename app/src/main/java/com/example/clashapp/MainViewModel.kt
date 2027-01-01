@@ -678,6 +678,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             Scheduler.sync(ctx, s, replace = true)
         }
+        if (old.bgEnabled != s.bgEnabled || old.bgIntervalMinutes != s.bgIntervalMinutes ||
+            old.schedNotify != s.schedNotify
+        ) {
+            BackgroundWakeScheduler.sync(ctx, s, replace = true)
+        }
         if (old.schedWar != s.schedWar || old.schedDonation != s.schedDonation ||
             old.schedLeadMin != s.schedLeadMin || old.schedNotify != s.schedNotify
         ) {
@@ -787,6 +792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         Scheduler.sync(ctx, settings, replace = false)
         ScheduledSaves.sync(ctx, settings, replace = false)
+        BackgroundWakeScheduler.sync(ctx, settings, replace = false)
         val wantClan = settings.startOn == 0
         val target = defaultStar(wantClan)
         if (target != null) {
