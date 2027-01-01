@@ -406,6 +406,7 @@ class Store(context: Context) {
     private fun nameOf(tag: String) = tag.uppercase().replace(Regex("[^A-Z0-9]"), "")
     private fun tailFile(name: String) = File(dir, "$name.jsonl")
     private fun archFile(name: String) = File(dir, "$name.arch.gz")
+    private fun weeklyFile(name: String) = File(dir, "$name.weekly.jsonl")
     private fun legacyFile(name: String) = File(dir, "$name.json")
 
     private fun parseLine(line: String): Snapshot? {
@@ -488,39 +489,93 @@ class Store(context: Context) {
         swap(tmp, f)
     }
 
-    /** Converts the oldest single-array .json format to the line format. */
+    private fun isWeeklyRecord(note: String?): Boolean =
+        note?.startsWith("Donation reset") == true || note?.startsWith("War week end") == true
+
+    private fun readWeekly(name: String): List<Snapshot> =
+        readPlain(weeklyFile(name)).distinctBy { it.time }.sortedBy { it.time }
+
+    private fun writeWeekly(name: String, records: List<Snapshot>) {
+        val expected = records.distinctBy { it.time }.sortedBy { it.time }
+        writePlain(weeklyFile(name), expected)
+        val actual = readPlain(weeklyFile(name))
+        if (actual.map { it.time }.toSet() != expected.map { it.time }.toSet()) {
+            throw IllegalStateException("Weekly history verification failed for $name")
+        }
+    }
+
+    /** Migrates legacy clan files and moves scheduled records into permanent weekly storage. */
     private fun migrateLegacy(name: String) {
         val legacy = legacyFile(name)
-        if (!legacy.exists()) return
-        val type = object : TypeToken<List<Snapshot>>() {}.type
-        val old = try {
-            gson.fromJson<List<Snapshot>>(legacy.readText(), type)
-                ?: throw IllegalStateException("Legacy history is empty or invalid: ${legacy.name}")
-        } catch (e: Exception) {
-            throw IllegalStateException("Could not migrate legacy history ${legacy.name}; original file was preserved", e)
-        }
-        // Append only records not already present. If the process stops before deleting the
-        // legacy file, the next migration is idempotent.
-        if (old.any { it.time <= 0L || it.clanName.isBlank() }) {
-            throw IllegalStateException("Legacy history contains invalid records: ${legacy.name}; original file was preserved")
-        }
         val archived = readArchive(archFile(name))
         val recent = readPlain(tailFile(name))
-        val existingTimes = (archived + recent).map { it.time }.toHashSet()
-        val missing = old.filter { it.time !in existingTimes }
-        if (missing.isNotEmpty()) {
-            // Rewrite the recent file through a temporary file rather than appending a
-            // potentially partial line. Keep the legacy source until replacement succeeds.
-            writePlain(tailFile(name), (recent + missing).distinctBy { it.time }.sortedBy { it.time })
+        val legacyRecords = if (legacy.exists()) {
+            val type = object : TypeToken<List<Snapshot>>() {}.type
+            try { gson.fromJson<List<Snapshot>>(legacy.readText(), type)
+                ?: throw IllegalStateException("Legacy history is empty or invalid: ${legacy.name}") }
+            catch (e: Exception) { throw IllegalStateException("Could not migrate legacy history ${legacy.name}; original file was preserved", e) }
+        } else emptyList()
+        if (legacyRecords.any { it.time <= 0L || it.clanName.isBlank() }) {
+            throw IllegalStateException("Legacy history contains invalid records: ${legacy.name}; original file was preserved")
         }
-        if (!legacy.delete() && legacy.exists()) {
+        val all = (archived + recent + legacyRecords).distinctBy { it.time }.sortedBy { it.time }
+        val weekly = (readWeekly(name) + all.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+        val regular = all.filterNot { isWeeklyRecord(it.note) }
+        if (weekly.isNotEmpty()) writeWeekly(name, weekly)
+        if (legacy.exists() || all.any { isWeeklyRecord(it.note) }) {
+            writeSplit(name, regular, System.currentTimeMillis())
+            val verified = (readArchive(archFile(name)) + readPlain(tailFile(name))).distinctBy { it.time }
+            if (verified.map { it.time }.toSet() != regular.map { it.time }.toSet()) {
+                throw IllegalStateException("History migration verification failed for $name; legacy source was preserved")
+            }
+        }
+        if (legacy.exists() && !legacy.delete() && legacy.exists()) {
             throw IllegalStateException("Migrated history but could not remove legacy file ${legacy.name}")
+        }
+    }
+
+    /** Player counterpart: recover p_TAG.json as well as current line/archive files. */
+    private fun migrateLegacyProfile(name: String) {
+        val legacy = legacyFile(name)
+        val archived = readArchiveAs(archFile(name), ProfileSnapshot::class.java)
+        val recent = readPlainAs(tailFile(name), ProfileSnapshot::class.java)
+        val legacyRecords = if (legacy.exists()) {
+            val type = object : TypeToken<List<ProfileSnapshot>>() {}.type
+            try { gson.fromJson<List<ProfileSnapshot>>(legacy.readText(), type)
+                ?: throw IllegalStateException("Legacy player history is empty or invalid: ${legacy.name}") }
+            catch (e: Exception) { throw IllegalStateException("Could not migrate legacy player history ${legacy.name}; original file was preserved", e) }
+        } else emptyList()
+        if (legacyRecords.any { it.time <= 0L || it.name.isBlank() }) {
+            throw IllegalStateException("Legacy player history contains invalid records: ${legacy.name}; original file was preserved")
+        }
+        val all = (archived + recent + legacyRecords).distinctBy { it.time }.sortedBy { it.time }
+        val existingWeekly = readPlainAs(weeklyFile(name), ProfileSnapshot::class.java)
+        val weekly = (existingWeekly + all.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+        val regular = all.filterNot { isWeeklyRecord(it.note) }
+        if (weekly.isNotEmpty()) {
+            writePlainAny(weeklyFile(name), weekly)
+            val verified = readPlainAs(weeklyFile(name), ProfileSnapshot::class.java)
+            if (verified.map { it.time }.toSet() != weekly.map { it.time }.toSet()) {
+                throw IllegalStateException("Weekly player history verification failed for $name")
+            }
+        }
+        if (legacy.exists() || all.any { isWeeklyRecord(it.note) }) {
+            writeProfiles(name, regular, System.currentTimeMillis())
+            val verified = (readArchiveAs(archFile(name), ProfileSnapshot::class.java) +
+                readPlainAs(tailFile(name), ProfileSnapshot::class.java)).distinctBy { it.time }
+            if (verified.map { it.time }.toSet() != regular.map { it.time }.toSet()) {
+                throw IllegalStateException("Player history migration verification failed for $name; legacy source was preserved")
+            }
+        }
+        if (legacy.exists() && !legacy.delete() && legacy.exists()) {
+            throw IllegalStateException("Migrated player history but could not remove legacy file ${legacy.name}")
         }
     }
 
     private fun readAll(name: String): List<Snapshot> {
         migrateLegacy(name)
         return (readArchive(archFile(name)) + readPlain(tailFile(name)))
+            .filterNot { isWeeklyRecord(it.note) }
             .distinctBy { it.time }
             .sortedBy { it.time }
     }
@@ -563,9 +618,20 @@ class Store(context: Context) {
         synchronized(LOCK) {
             val name = nameOf(clanTag)
             migrateLegacy(name)
-            tailFile(name).appendText(gson.toJson(snap) + "\n")
-            maybeCompact(name, s, snap.time, force = false)
+            if (isWeeklyRecord(snap.note)) writeWeekly(name, readWeekly(name) + snap)
+            else {
+                tailFile(name).appendText(gson.toJson(snap) + "\n")
+                maybeCompact(name, s, snap.time, force = false)
+            }
         }
+    }
+
+    fun loadWeeklySnapshots(clanTag: String): List<Snapshot> = synchronized(LOCK) {
+        val name = nameOf(clanTag); migrateLegacy(name); readWeekly(name)
+    }
+
+    fun deleteWeeklySnapshot(clanTag: String, time: Long) = synchronized(LOCK) {
+        val name = nameOf(clanTag); writeWeekly(name, readWeekly(name).filterNot { it.time == time })
     }
 
     fun deleteSnapshot(clanTag: String, time: Long) {
@@ -581,6 +647,7 @@ class Store(context: Context) {
             tailFile(name).delete()
             archFile(name).delete()
             legacyFile(name).delete()
+            weeklyFile(name).delete()
         }
     }
 
@@ -631,7 +698,7 @@ class Store(context: Context) {
 
     fun historySizeBytes(clanTag: String): Long {
         val name = nameOf(clanTag)
-        return tailFile(name).length() + archFile(name).length() + legacyFile(name).length()
+        return tailFile(name).length() + archFile(name).length() + legacyFile(name).length() + weeklyFile(name).length() + weeklyFile(name).length() + legacyFile(name).length()
     }
 
     fun historyTotalBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
@@ -887,11 +954,14 @@ class Store(context: Context) {
         swap(tmp, f)
     }
 
-    private fun readProfiles(name: String): List<ProfileSnapshot> =
-        (readArchiveAs(archFile(name), ProfileSnapshot::class.java) +
+    private fun readProfiles(name: String): List<ProfileSnapshot> {
+        migrateLegacyProfile(name)
+        return (readArchiveAs(archFile(name), ProfileSnapshot::class.java) +
             readPlainAs(tailFile(name), ProfileSnapshot::class.java))
+            .filterNot { isWeeklyRecord(it.note) }
             .distinctBy { it.time }
             .sortedBy { it.time }
+    }
 
     private fun writeProfiles(name: String, list: List<ProfileSnapshot>, now: Long) {
         val cut = now - 86_400_000L
@@ -908,14 +978,31 @@ class Store(context: Context) {
     fun addProfileSnapshot(tag: String, snap: ProfileSnapshot, s: Settings) {
         synchronized(LOCK) {
             val name = pName(tag)
-            tailFile(name).appendText(gson.toJson(snap) + "\n")
-            val key = "compact_$name"
-            val last = prefs.getLong(key, 0L)
-            if (snap.time - last >= 86_400_000L || tailFile(name).length() >= 2_000_000L) {
-                writeProfiles(name, compactProfiles(readProfiles(name), s, snap.time), snap.time)
-                prefs.edit().putLong(key, snap.time).apply()
+            migrateLegacyProfile(name)
+            if (isWeeklyRecord(snap.note)) {
+                val old = readPlainAs(weeklyFile(name), ProfileSnapshot::class.java)
+                writePlainAny(weeklyFile(name), old + snap)
+            } else {
+                tailFile(name).appendText(gson.toJson(snap) + "\n")
+                val key = "compact_$name"
+                val last = prefs.getLong(key, 0L)
+                if (snap.time - last >= 86_400_000L || tailFile(name).length() >= 2_000_000L) {
+                    writeProfiles(name, compactProfiles(readProfiles(name), s, snap.time), snap.time)
+                    prefs.edit().putLong(key, snap.time).apply()
+                }
             }
         }
+    }
+
+    fun loadWeeklyProfileSnapshots(tag: String): List<ProfileSnapshot> = synchronized(LOCK) {
+        val name = pName(tag); migrateLegacyProfile(name)
+        readPlainAs(weeklyFile(name), ProfileSnapshot::class.java).distinctBy { it.time }.sortedBy { it.time }
+    }
+
+    fun deleteWeeklyProfileSnapshot(tag: String, time: Long) = synchronized(LOCK) {
+        val name = pName(tag)
+        val rows = readPlainAs(weeklyFile(name), ProfileSnapshot::class.java).filterNot { it.time == time }
+        writePlainAny(weeklyFile(name), rows)
     }
 
     fun deleteProfileSnapshot(tag: String, time: Long) {
@@ -930,6 +1017,8 @@ class Store(context: Context) {
             val name = pName(tag)
             tailFile(name).delete()
             archFile(name).delete()
+            legacyFile(name).delete()
+            weeklyFile(name).delete()
         }
     }
 
@@ -939,7 +1028,7 @@ class Store(context: Context) {
     }
 
     fun exportProfileJson(tag: String): String =
-        synchronized(LOCK) { gson.toJson(readProfiles(pName(tag))) }
+        synchronized(LOCK) { gson.toJson(readProfiles(pName(tag)) + loadWeeklyProfileSnapshots(tag)) }
 
     /** Time of the newest battle result already saved for this player, so results are never saved twice. */
     fun lastBattleSaved(tag: String): Long = prefs.getLong("battleSaved_" + nameOf(tag), 0L)
