@@ -42,7 +42,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          VERSION_NAME: "0.1.9.9_beta1"
+          VERSION_NAME: "0.1.9.9_beta2"
         run: |
           set -euo pipefail
           export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
@@ -53,5 +53,5 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: StatsApp-0.1.9.9_beta1-release-apk
+          name: StatsApp-0.1.9.9_beta2-release-apk
           path: app/build/outputs/apk/release/app-release.apk
