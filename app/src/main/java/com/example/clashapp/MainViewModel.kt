@@ -40,6 +40,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableIntStateOf(0)
     var onHome by mutableStateOf(true)
     var homeSearchIsClan by mutableStateOf(false)
+    var clanNameResults by mutableStateOf<List<ClanSearchResult>>(emptyList())
     var playerInput by mutableStateOf("")
     var clanInput by mutableStateOf("")
 
@@ -318,11 +319,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runClanSearch(force = true, silent = true)
     }
 
+    fun searchFromHome() {
+        if (homeSearchIsClan) {
+            tab = 1
+            clanPage = 0
+            onHome = false
+            searchClan()
+        } else {
+            tab = 0
+            onHome = false
+            searchPlayer()
+        }
+    }
+
     fun searchClan(force: Boolean = false) {
-        val tag = cleanTag(clanInput)
-        if (tag.isEmpty()) { _clan.value = Load.Error("Enter a clan tag"); return }
-        if (curClan != null && !same(curClan, "#$tag")) pushCurrent()
-        runClanSearch(force)
+        val raw = clanInput.trim()
+        if (raw.isEmpty()) { _clan.value = Load.Error("Enter a clan name or tag"); return }
+        val tag = cleanTag(raw)
+        val tagChars = "0289CGJLPQRUV"
+        val isTag = tag.length >= 3 && tag.all { it in tagChars }
+        if (isTag) {
+            clanNameResults = emptyList()
+            if (curClan != null && !same(curClan, "#$tag")) pushCurrent()
+            runClanSearch(force)
+            return
+        }
+        if (raw.length < 3) {
+            _clan.value = Load.Error("Enter at least 3 characters for a clan name, or a clan tag")
+            return
+        }
+        clanNameResults = emptyList()
+        _clan.value = Load.Loading
+        viewModelScope.launch {
+            try {
+                val matches = withContext(Dispatchers.IO) { api.searchClans(raw) }
+                clanNameResults = matches
+                if (matches.isEmpty()) {
+                    _clan.value = Load.Error("No clans found. Try another name or use the clan tag.")
+                } else if (matches.size == 1) {
+                    clanInput = matches.first().tag
+                    runClanSearch(false)
+                } else {
+                    _clan.value = Load.Idle
+                }
+            } catch (e: HttpException) {
+                _clan.value = Load.Error(when (e.code()) {
+                    403 -> "API key rejected (check key / allowed IP)."
+                    429 -> "Too many requests. Try again shortly."
+                    else -> "Clan search failed (${e.code()})."
+                })
+            } catch (e: Exception) {
+                _clan.value = Load.Error("Could not search clans. Check your connection.")
+            }
+        }
+    }
+
+    fun selectClanSearchResult(result: ClanSearchResult) {
+        clanNameResults = emptyList()
+        openClan(result.tag)
     }
 
     private fun runClanSearch(force: Boolean, silent: Boolean = false) {
