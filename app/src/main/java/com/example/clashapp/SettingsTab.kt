@@ -111,49 +111,20 @@ private fun SettingsMain(vm: MainViewModel) {
             }
         }
 
-        // ---------------- on launch ----------------
-        Panel {
-            PanelTitle("On launch")
-            Muted("When the app opens, jump straight to a starred item.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = s.startOn == 0,
-                    onClick = { vm.updateSettings(s.copy(startOn = 0)) },
-                    label = { Text("Starred clan") }
-                )
-                FilterChip(
-                    selected = s.startOn == 1,
-                    onClick = { vm.updateSettings(s.copy(startOn = 1)) },
-                    label = { Text("Starred player") }
-                )
-            }
-            val hasAny = vm.stars.any { it.isClan == (s.startOn == 0) }
-            if (!hasAny) {
-                Muted(
-                    "Nothing starred of this type yet, so the app opens normally. " +
-                        "Tap Star on a ${if (s.startOn == 0) "clan" else "player profile"}.",
-                    11
-                )
-            }
-        }
-
         // ---------------- starred ----------------
         Panel {
             PanelTitle("Starred")
             if (vm.stars.isEmpty()) {
                 Muted("No starred clans or players yet.")
             } else {
-                Muted("The default one opens on launch. Tap an item to make it the default.", 11)
+                Muted("Your starred players and clans are saved here for quick access.", 11)
                 vm.stars.forEach { st ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(if (st.isClan) Ico.Shield else Ico.User, iconSize = 22.dp, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(st.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Muted(st.tag + if (vm.isDefault(st)) "  \u2022  default" else "", 11)
-                        }
-                        if (!vm.isDefault(st)) {
-                            TextButton(onClick = { vm.setDefault(st) }) { Text("Default") }
+                            Muted(st.tag, 11)
                         }
                         TextButton(onClick = { vm.removeStar(st) }) {
                             Text("Remove", color = MaterialTheme.colorScheme.error)
