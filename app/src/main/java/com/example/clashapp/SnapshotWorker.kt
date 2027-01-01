@@ -286,7 +286,7 @@ object SyncNotification {
         return NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle("StatsApp")
-            .setContentText("Updating starred data\u2026")
+            .setContentText("Syncing starred data\u2026")
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
