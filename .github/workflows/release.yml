@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -52,7 +56,7 @@ jobs:
           test -s "$RUNNER_TEMP/release.jks"
           chmod 600 "$RUNNER_TEMP/release.jks"
 
-      - name: Build signed release APK
+      - name: Compile Kotlin and build signed release APK
         env:
           CLASH_API_KEY: ${{ secrets.CLASH_API_KEY }}
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
@@ -63,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          gradle assembleRelease --no-daemon --stacktrace
+          gradle :app:compileReleaseKotlin assembleRelease --build-cache --no-daemon --stacktrace
 
       - name: Verify APK signature
         run: |
