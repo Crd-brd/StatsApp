@@ -64,14 +64,14 @@ fun HomeTab(vm: MainViewModel) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(26.dp),
-                    color = if (lightMode) Color(0xB9DCE9FF) else MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
+                    color = if (lightMode) Color(0x8FDCE9FF) else MaterialTheme.colorScheme.surface.copy(alpha = 0.38f),
                     tonalElevation = 0.dp,
                     shadowElevation = 5.dp
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).padding(3.dp),
+                                .background(Color.Transparent).padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
@@ -83,7 +83,7 @@ fun HomeTab(vm: MainViewModel) {
                             Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
                                 shape = RoundedCornerShape(13.dp), color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                    Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp)
                                 }
                             }
                         }
@@ -91,7 +91,15 @@ fun HomeTab(vm: MainViewModel) {
                             value = query,
                             onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
-                            placeholder = { Text(if (vm.homeSearchIsClan) "Enter clan name or tag" else "Enter player tag") },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                errorContainerColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            ),
+                            placeholder = { Text(if (vm.homeSearchIsClan) "Enter clan tag" else "Enter player tag") },
                             trailingIcon = {
                                 FilledIconButton(onClick = { vm.searchFromHome() },
                                     enabled = query.isNotBlank(), modifier = Modifier.padding(end = 4.dp)) {
@@ -104,7 +112,7 @@ fun HomeTab(vm: MainViewModel) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        Surface(Modifier.fillMaxWidth().height(44.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
+                        Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
                             shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(Ico.Star, iconSize = 19.dp, tint = accent)
@@ -115,7 +123,7 @@ fun HomeTab(vm: MainViewModel) {
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                         if (recent.isNotEmpty()) {
-                            Surface(Modifier.fillMaxWidth().height(44.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
+                            Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
                                 shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     AppIcon(Ico.Repeat, iconSize = 19.dp, tint = accent)
@@ -177,26 +185,6 @@ fun HomeTab(vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
-        }
-
-        if (vm.clanNameResults.isNotEmpty()) {
-            AlertDialog(
-                onDismissRequest = { vm.clanNameResults = emptyList() },
-                title = { Text("Choose a clan") },
-                text = {
-                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        vm.clanNameResults.forEach { match ->
-                            TextButton(onClick = { vm.selectClanSearchResult(match) }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(match.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text("${match.tag} · ${match.members ?: 0} members", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { vm.clanNameResults = emptyList() }) { Text("Cancel") } }
-            )
         }
 
         if (showAllRecent) {
