@@ -331,7 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** From a profile / starred list: jump to the clan tab and load that clan. */
     fun openClan(tag: String) {
         val full = "#" + cleanTag(tag)
-        if (!(tab == 1 && same(curClan, full))) pushCurrent()
+        if (!onHome && !(tab == 1 && same(curClan, full))) pushCurrent()
         clanInput = tag
         clanPage = 0
         tab = 1
@@ -342,7 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** From the clan tab / starred list: jump to the player tab and load that player. */
     fun openPlayer(tag: String) {
         val full = "#" + cleanTag(tag)
-        if (!(tab == 0 && same(curPlayer, full))) pushCurrent()
+        if (!onHome && !(tab == 0 && same(curPlayer, full))) pushCurrent()
         playerInput = tag
         tab = 0
         onHome = false
