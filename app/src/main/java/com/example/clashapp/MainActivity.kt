@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -161,9 +162,16 @@ private fun ExitConfirmation(onStay: () -> Unit, onQuit: () -> Unit) {
                     .padding(horizontal = 22.dp)
                     .padding(bottom = maxHeight * 0.20f),
                 shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
             ) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                        .background(Brush.radialGradient(listOf(Color(0x553B82F6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(40f, 30f), radius = 760f))
+                        .background(Brush.radialGradient(listOf(Color(0x447C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 500f), radius = 620f))
+                        .background(Brush.radialGradient(listOf(Color(0x3320BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(400f, 900f), radius = 520f))
+                        .background(cs.surface)
+                ) {
                 Column(
                     Modifier.fillMaxWidth().padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -189,6 +197,7 @@ private fun ExitConfirmation(onStay: () -> Unit, onQuit: () -> Unit) {
                     ) {
                         Text("Quit")
                     }
+                }
                 }
             }
         }
