@@ -168,12 +168,12 @@ private fun SettingsMain(vm: MainViewModel) {
             PanelTitle("Background updates")
             SwitchRow(
                 "Save snapshots automatically",
-                "Saves your starred clans (max 5) in the background so history and MVP stay current.",
+                "Saves every starred clan in the background so history and MVP stay current.",
                 s.bgEnabled
             ) { vm.updateSettings(s.copy(bgEnabled = it)) }
             SwitchRow(
                 "Also save starred players",
-                "Background updates and scheduled saves add a profile snapshot for each starred player (max 5).",
+                "Background updates and scheduled saves add a profile snapshot for every starred player.",
                 s.savePlayers
             ) { vm.updateSettings(s.copy(savePlayers = it)) }
             if (s.bgEnabled) {
@@ -230,7 +230,7 @@ private fun SettingsMain(vm: MainViewModel) {
             ) { vm.updateSettings(s.copy(schedDonation = it)) }
             SwitchRow(
                 "Wake up on time with a short notification",
-                "Shows \"Updating clan data\u2026\" for a few seconds while a scheduled save runs.",
+                "Shows \"Syncing starred data\u2026\" for a few seconds while a save runs.",
                 s.schedNotify
             ) { on ->
                 if (!on) {
