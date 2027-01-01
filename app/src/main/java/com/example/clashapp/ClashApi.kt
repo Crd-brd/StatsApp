@@ -1,5 +1,6 @@
 package com.example.clashapp
 
+import android.util.Base64
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -7,7 +8,6 @@ import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
-import java.util.Base64
 
 interface ClashApi {
     // encoded = true because we pass "%23TAG" ourselves
@@ -33,7 +33,7 @@ interface ClashApi {
 /** One shared client for the whole app (UI and background worker). */
 object Api {
     private val apiKey: String by lazy {
-        String(Base64.getDecoder().decode(BuildConfig.CLASH_API_KEY_BASE64), Charsets.UTF_8)
+        String(Base64.decode(BuildConfig.CLASH_API_KEY_BASE64, Base64.DEFAULT), Charsets.UTF_8)
     }
 
     // RoyaleAPI proxy: lets the app work from any phone / network
