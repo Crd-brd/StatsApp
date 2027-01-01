@@ -422,6 +422,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.clearAllHistory() }
             _history.value = emptyList()
+            _weeklyHistory.value = emptyList()
+            _weeklyProfileHistory.value = emptyList()
+            _profileHistory.value = emptyList()
             storage = StorageInfo(0L, 0L)
             toast = "All history cleared"
         }
