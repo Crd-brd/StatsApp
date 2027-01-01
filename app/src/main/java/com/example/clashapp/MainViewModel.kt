@@ -38,6 +38,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val cache = HashMap<String, Pair<Long, Any>>()
 
     var tab by mutableIntStateOf(0)
+    var onHome by mutableStateOf(true)
+    var homeSearchIsClan by mutableStateOf(false)
     var playerInput by mutableStateOf("")
     var clanInput by mutableStateOf("")
 
@@ -167,13 +169,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectTab(i: Int) {
-        if (i == tab) return
-        pushCurrent()
+        if (i !in 0..2 || (!onHome && i == tab)) return
+        if (!onHome) pushCurrent()
         tab = i
+        onHome = false
+    }
+
+    fun showHome() {
+        onHome = true
+        backStack.clear()
     }
 
     /** Returns false when there is nothing left to go back to (the caller then offers to exit). */
     fun goBack(): Boolean {
+        if (onHome) return false
         if (tab == 2 && settingsSub != 0) {
             settingsSub = 0
             return true
@@ -182,7 +191,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             playerSub = 0
             return true
         }
-        val p = backStack.removeLastOrNull() ?: return false
+        val p = backStack.removeLastOrNull()
+        if (p == null) {
+            onHome = true
+            return true
+        }
         tab = p.tab
         when (p.tab) {
             0 -> {
@@ -203,6 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             else -> settingsSub = p.sub
         }
+        onHome = false
         return true
     }
 
@@ -321,6 +335,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clanInput = tag
         clanPage = 0
         tab = 1
+        onHome = false
         runClanSearch(false)
     }
 
@@ -330,6 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!(tab == 0 && same(curPlayer, full))) pushCurrent()
         playerInput = tag
         tab = 0
+        onHome = false
         runPlayerSearch(false)
     }
 
@@ -821,11 +837,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Scheduler.sync(ctx, settings, replace = false)
         ScheduledSaves.sync(ctx, settings, replace = false)
         BackgroundWakeScheduler.sync(ctx, settings, replace = false)
-        val wantClan = settings.startOn == 0
-        val target = defaultStar(wantClan)
-        if (target != null) {
-            if (wantClan) openClan(target.tag) else openPlayer(target.tag)
-        }
+        // Always start at Home. Starred profiles are opened only by an explicit user action.
+        onHome = true
         backStack.clear()
     }
 }
