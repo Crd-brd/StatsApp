@@ -100,6 +100,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var stars by mutableStateOf(store.loadStars())
         private set
+    var recentProfiles by mutableStateOf(store.loadRecentProfiles())
+        private set
+
+    fun recordRecent(tag: String, name: String, isClan: Boolean) {
+        val clean = "#" + cleanTag(tag)
+        if (clean == "#") return
+        recentProfiles = listOf(RecentProfile(clean, name, isClan)) + recentProfiles.filterNot {
+            it.isClan == isClan && it.tag.equals(clean, ignoreCase = true)
+        }
+        store.saveRecentProfiles(recentProfiles)
+    }
     var defaultClan by mutableStateOf(store.defaultClan)
         private set
     var defaultPlayer by mutableStateOf(store.defaultPlayer)
