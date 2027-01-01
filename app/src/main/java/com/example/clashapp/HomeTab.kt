@@ -40,8 +40,11 @@ fun HomeTab(vm: MainViewModel) {
     val accent = MaterialTheme.colorScheme.primary
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x293B82F6), Color.Transparent), radius = 620f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x1D20BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 260f), radius = 440f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x383B82F6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(100f, 180f), radius = 760f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x3020BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 260f), radius = 520f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x267C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(650f, 1250f), radius = 560f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2422D3EE), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1750f), radius = 460f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x20A78BFA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(80f, 1500f), radius = 380f)))
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -61,18 +64,29 @@ fun HomeTab(vm: MainViewModel) {
                 tonalElevation = 1.dp
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        SingleChoiceSegmentedButtonRow {
-                            SegmentedButton(
-                                selected = !vm.homeSearchIsClan,
-                                onClick = { vm.homeSearchIsClan = false },
-                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                            ) { Text("Player") }
-                            SegmentedButton(
-                                selected = vm.homeSearchIsClan,
-                                onClick = { vm.homeSearchIsClan = true },
-                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                            ) { Text("Clan") }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
+                            shape = RoundedCornerShape(13.dp),
+                            color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
+                            shape = RoundedCornerShape(13.dp),
+                            color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                     OutlinedTextField(
