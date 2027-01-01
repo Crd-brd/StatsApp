@@ -10,7 +10,33 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val clashKey: String = localProps.getProperty("CLASH_API_KEY") ?: System.getenv("CLASH_API_KEY") ?: ""
+val environmentApiKey = System.getenv("CLASH_API_KEY")?.takeIf { it.isNotBlank() }
+val clashKey = environmentApiKey ?: localProps.getProperty("CLASH_API_KEY")?.takeIf { it.isNotBlank() }.orEmpty()
+val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+
+val releaseKeystore = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+if (isReleaseBuild) {
+    check(!environmentApiKey.isNullOrBlank()) {
+        "CLASH_API_KEY must be supplied through the build environment for release builds."
+    }
+    check(!releaseKeystore.isNullOrBlank() && !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()) {
+        "All release signing environment variables must be supplied. Refusing to create an unsigned or debug-signed release."
+    }
+    check(file(releaseKeystore).isFile) {
+        "The configured release keystore does not exist."
+    }
+}
+
+val escapedClashKey = clashKey
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "")
+    .replace("\r", "")
 
 android {
     namespace = "com.example.clashapp"
@@ -20,37 +46,34 @@ android {
         applicationId = "com.example.clashapp"
         minSdk = 24
         targetSdk = 35
-        // the release workflow passes these in; local builds fall back to the defaults
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 13
         versionName = System.getenv("VERSION_NAME") ?: "13.0"
-        buildConfigField("String", "CLASH_API_KEY", "\"$clashKey\"")
+        buildConfigField("String", "CLASH_API_KEY", "\"$escapedClashKey\"")
     }
-    // permanent signing key, supplied by the GitHub release workflow (so updates install over each other)
-    val releaseKeystore: String? = System.getenv("KEYSTORE_PATH")
+
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
+
     buildTypes {
         getByName("debug") {
-            // run like a release build (the debuggable flag makes apps noticeably slower and heavier)
             isDebuggable = false
         }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = if (releaseKeystore != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
