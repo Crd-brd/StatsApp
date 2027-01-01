@@ -48,6 +48,7 @@ data class Settings(
 )
 
 data class Star(val tag: String, val name: String, val isClan: Boolean)
+data class RecentProfile(val tag: String, val name: String, val isClan: Boolean)
 
 data class Snapshot(
     val time: Long,
@@ -391,6 +392,18 @@ class Store(context: Context) {
 
     fun saveStars(list: List<Star>) {
         prefs.edit().putString("stars", gson.toJson(list)).apply()
+    }
+
+    fun loadRecentProfiles(): List<RecentProfile> {
+        val json = prefs.getString("recentProfiles", null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<RecentProfile>>() {}.type
+            gson.fromJson<List<RecentProfile>>(json, type) ?: emptyList()
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun saveRecentProfiles(list: List<RecentProfile>) {
+        prefs.edit().putString("recentProfiles", gson.toJson(list.take(30))).apply()
     }
 
     var defaultClan: String?
