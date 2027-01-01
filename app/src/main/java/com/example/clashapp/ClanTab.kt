@@ -33,6 +33,7 @@ fun ClanTab(vm: MainViewModel) {
     val warState by vm.war.collectAsStateWithLifecycle()
     val liveState by vm.live.collectAsStateWithLifecycle()
     val hist by vm.history.collectAsStateWithLifecycle()
+    val weeklyHist by vm.weeklyHistory.collectAsStateWithLifecycle()
 
     val clan = clanState.dataOrNull()
     val war = warState.dataOrNull()
@@ -111,7 +112,7 @@ fun ClanTab(vm: MainViewModel) {
                                 2 -> {
                                     if (analytics != null) analyticsItems(vm, c, war, analytics, hist, all)
                                 }
-                                3 -> historyItems(vm, c, hist)
+                                3 -> historyItems(vm, c, hist, weeklyHist)
                                 else -> copyItems(vm, sorted, war != null)
                             }
                         }
