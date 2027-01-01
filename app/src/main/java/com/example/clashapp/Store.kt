@@ -144,6 +144,7 @@ class Store(context: Context) {
         private const val SETTINGS_SCHEMA_VERSION = 1
         private const val RECOVERY_COPY_A = "copy_a"
         private const val RECOVERY_COPY_B = "copy_b"
+        private val LOCK = Any()
     }
     private val dir = File(ctx.filesDir, "history").apply { mkdirs() }
 
@@ -196,7 +197,7 @@ class Store(context: Context) {
         s.startOn in 0..1 &&
             s.bgIntervalMinutes in setOf(10, 30, 60, 180, 360, 720, 1440) &&
             s.retentionDays in 0..36500 &&
-            s.theme >= 0 &&
+            s.theme in AppThemes.indices &&
             s.mergeAfterDays in 0..36500 &&
             s.schedLeadMin in setOf(5, 10, 20, 30)
 
@@ -218,8 +219,8 @@ class Store(context: Context) {
 
     private fun latestRecoverySettings(): Settings? {
         val copies = listOf(
-            decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_A, null)),
-            decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_B, null))
+            decodeRecoveryCopy(recoveryString(RECOVERY_COPY_A)),
+            decodeRecoveryCopy(recoveryString(RECOVERY_COPY_B))
         ).filterNotNull().sortedByDescending { it.savedAt }
         for (copy in copies) {
             try {
@@ -251,18 +252,21 @@ class Store(context: Context) {
     }
 
     private fun hasInvalidStoredSettings(): Boolean {
-        val expectedInts = mapOf(
-            "startOn" to setOf(0, 1),
-            "bgIntervalMinutes" to setOf(10, 30, 60, 180, 360, 720, 1440),
-            "retentionDays" to (0..36500).toSet(),
-            "theme" to null,
-            "mergeAfterDays" to (0..36500).toSet(),
-            "schedLeadMin" to setOf(5, 10, 20, 30)
+        val expectedInts = listOf(
+            "startOn", "bgIntervalMinutes", "retentionDays", "theme", "mergeAfterDays", "schedLeadMin"
         )
-        for ((key, allowed) in expectedInts) {
+        for (key in expectedInts) {
             if (!prefs.contains(key)) continue
             val value = try { prefs.getInt(key, 0) } catch (_: ClassCastException) { return true }
-            if (value < 0 || (allowed != null && value !in allowed)) return true
+            val valid = when (key) {
+                "startOn" -> value in 0..1
+                "bgIntervalMinutes" -> value in setOf(10, 30, 60, 180, 360, 720, 1440)
+                "retentionDays", "mergeAfterDays" -> value in 0..36500
+                "theme" -> value in AppThemes.indices
+                "schedLeadMin" -> value in setOf(5, 10, 20, 30)
+                else -> true
+            }
+            if (!valid) return true
         }
         val booleanKeys = listOf(
             "bgEnabled", "bgWifiOnly", "saveTrophies", "saveDonations", "saveWar",
@@ -950,7 +954,4 @@ class Store(context: Context) {
         prefs.edit().putLong("warFetch_" + nameOf(clanTag), time).apply()
     }
 
-    private companion object {
-        val LOCK = Any()
-    }
 }
