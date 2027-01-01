@@ -676,6 +676,7 @@ fun AllCardsPage(p: Player, vm: MainViewModel, pad: PaddingValues) {
 @Composable
 fun ProfileHistoryPanel(p: Player, vm: MainViewModel, onInfo: (String, String) -> Unit) {
     val hist by vm.profileHistory.collectAsStateWithLifecycle()
+    val weekly by vm.weeklyProfileHistory.collectAsStateWithLifecycle()
     val open = vm.profileHistOpen
     val s = vm.settings
     LaunchedEffect(open, p.tag) { if (open) vm.loadProfileHistory() }
@@ -690,6 +691,7 @@ fun ProfileHistoryPanel(p: Player, vm: MainViewModel, onInfo: (String, String) -
         )
         if (open) {
             InfoRow("Saved snapshots", "${hist.size}  \u2022  ${fmtBytes(vm.profileBytes)}")
+            if (weekly.isNotEmpty()) InfoRow("Permanent weekly records", "${weekly.size}")
             if (hist.isNotEmpty()) {
                 InfoRow("Latest save", fmtDate(hist.last().time))
                 InfoRow("Oldest save", fmtDate(hist.first().time))
@@ -785,6 +787,7 @@ private fun profileRows(sn: ProfileSnapshot): List<Pair<String, String>> = build
 @Composable
 fun ProfileHistoryPage(p: Player, vm: MainViewModel, pad: PaddingValues) {
     val hist by vm.profileHistory.collectAsStateWithLifecycle()
+    val weekly by vm.weeklyProfileHistory.collectAsStateWithLifecycle()
     LaunchedEffect(p.tag) { vm.loadProfileHistory() }
     var confirmClear by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(
@@ -807,7 +810,19 @@ fun ProfileHistoryPage(p: Player, vm: MainViewModel, pad: PaddingValues) {
                 ActionButton("Delete all", Modifier.weight(1f), icon = Ico.Trash) { confirmClear = true }
             }
         }
-        if (hist.isEmpty()) item { Muted("Nothing saved for this player yet. Use Save now in the Profile history section.") }
+        if (weekly.isNotEmpty()) {
+            item { Text("Weekly records (kept permanently)", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            items(weekly.asReversed(), key = { "weekly-${it.time}" }) { sn ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(sn.note ?: "Weekly record", fontWeight = FontWeight.SemiBold)
+                        Muted(fmtDate(sn.time), 11)
+                    }
+                    TextButton(onClick = { vm.deleteWeeklyProfileSnapshot(sn.time) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        if (hist.isEmpty() && weekly.isEmpty()) item { Muted("Nothing saved for this player yet. Use Save now in the Profile history section.") }
         itemsIndexed(hist.asReversed()) { _, sn ->
             val open = vm.expandedProfileSnap == sn.time
             Column(
