@@ -509,7 +509,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         output.toByteArray()
                     }
-                    val json = String(bytes, Charsets.UTF_8)\n                    if (json.trimStart().startsWith("[")) store.restoreLegacyHistoryJson(json, legacyTag.orEmpty())\n                    else store.restoreAllHistoryBackup(json)
+                    val json = String(bytes, Charsets.UTF_8)
+                    if (json.trimStart().startsWith("[")) {
+                        store.restoreLegacyHistoryJson(json, legacyTag.orEmpty())
+                    } else {
+                        store.restoreAllHistoryBackup(json)
+                    }
                 }
                 _clan.value.dataOrNull()?.let { refreshHistory(it.tag) }
                 if (curPlayer != null) loadProfileHistory()
