@@ -43,6 +43,8 @@ data class Card(
 )
 data class IconUrls(val medium: String?)
 
+data class ClanSearchResult(val tag: String, val name: String, val members: Int? = null, val clanScore: Int? = null, val location: Location? = null)
+
 data class Clan(
     val tag: String,
     val name: String,
