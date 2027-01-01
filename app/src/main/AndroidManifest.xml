@@ -26,6 +26,11 @@
             android:name=".SchedAlarmReceiver"
             android:exported="false" />
 
+        <!-- periodic automatic-update wake-up; performs a foreground data save -->
+        <receiver
+            android:name=".BackgroundWakeReceiver"
+            android:exported="false" />
+
         <!-- planned alarms are forgotten after a restart or an app update, so set them again -->
         <receiver
             android:name=".BootReceiver"
