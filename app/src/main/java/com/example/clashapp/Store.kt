@@ -133,35 +133,43 @@ class Store(context: Context) {
     private val dir = File(ctx.filesDir, "history").apply { mkdirs() }
 
     // ---------------- settings ----------------
+    private fun settingInt(key: String, default: Int): Int =
+        try { prefs.getInt(key, default) } catch (_: ClassCastException) { default }
+
+    private fun settingBoolean(key: String, default: Boolean): Boolean =
+        try { prefs.getBoolean(key, default) } catch (_: ClassCastException) { default }
+
     fun loadSettings(): Settings {
         val d = Settings()
+        val interval = settingInt("bgIntervalMinutes", d.bgIntervalMinutes)
+        val lead = settingInt("schedLeadMin", d.schedLeadMin)
         return Settings(
-            startOn = prefs.getInt("startOn", d.startOn),
-            bgEnabled = prefs.getBoolean("bgEnabled", d.bgEnabled),
-            bgIntervalMinutes = prefs.getInt("bgIntervalMinutes", d.bgIntervalMinutes),
-            bgWifiOnly = prefs.getBoolean("bgWifiOnly", d.bgWifiOnly),
-            saveTrophies = prefs.getBoolean("saveTrophies", d.saveTrophies),
-            saveDonations = prefs.getBoolean("saveDonations", d.saveDonations),
-            saveWar = prefs.getBoolean("saveWar", d.saveWar),
-            saveClanStats = prefs.getBoolean("saveClanStats", d.saveClanStats),
-            retentionDays = prefs.getInt("retentionDays", d.retentionDays),
-            theme = prefs.getInt("theme", d.theme),
-            mergeAfterDays = prefs.getInt("mergeAfterDays", d.mergeAfterDays),
-            schedWar = prefs.getBoolean("schedWar", d.schedWar),
-            schedDonation = prefs.getBoolean("schedDonation", d.schedDonation),
-            schedLeadMin = prefs.getInt("schedLeadMin", d.schedLeadMin),
-            schedNotify = prefs.getBoolean("schedNotify", d.schedNotify),
-            savePlayers = prefs.getBoolean("savePlayers", d.savePlayers),
-            psRecords = prefs.getBoolean("psRecords", d.psRecords),
-            psBattles = prefs.getBoolean("psBattles", d.psBattles),
-            psDonations = prefs.getBoolean("psDonations", d.psDonations),
-            psClan = prefs.getBoolean("psClan", d.psClan),
-            psDeck = prefs.getBoolean("psDeck", d.psDeck),
-            psWar = prefs.getBoolean("psWar", d.psWar)
+            startOn = settingInt("startOn", d.startOn).coerceIn(0, 1),
+            bgEnabled = settingBoolean("bgEnabled", d.bgEnabled),
+            bgIntervalMinutes = interval.takeIf { it in setOf(10, 30, 60, 180, 360, 720, 1440) } ?: d.bgIntervalMinutes,
+            bgWifiOnly = settingBoolean("bgWifiOnly", d.bgWifiOnly),
+            saveTrophies = settingBoolean("saveTrophies", d.saveTrophies),
+            saveDonations = settingBoolean("saveDonations", d.saveDonations),
+            saveWar = settingBoolean("saveWar", d.saveWar),
+            saveClanStats = settingBoolean("saveClanStats", d.saveClanStats),
+            retentionDays = settingInt("retentionDays", d.retentionDays).coerceIn(0, 36500),
+            theme = settingInt("theme", d.theme).coerceAtLeast(0),
+            mergeAfterDays = settingInt("mergeAfterDays", d.mergeAfterDays).coerceIn(0, 36500),
+            schedWar = settingBoolean("schedWar", d.schedWar),
+            schedDonation = settingBoolean("schedDonation", d.schedDonation),
+            schedLeadMin = lead.takeIf { it in setOf(5, 10, 20, 30) } ?: d.schedLeadMin,
+            schedNotify = settingBoolean("schedNotify", d.schedNotify),
+            savePlayers = settingBoolean("savePlayers", d.savePlayers),
+            psRecords = settingBoolean("psRecords", d.psRecords),
+            psBattles = settingBoolean("psBattles", d.psBattles),
+            psDonations = settingBoolean("psDonations", d.psDonations),
+            psClan = settingBoolean("psClan", d.psClan),
+            psDeck = settingBoolean("psDeck", d.psDeck),
+            psWar = settingBoolean("psWar", d.psWar)
         )
     }
 
-    fun saveSettings(s: Settings) {
+    fun saveSettings(s: Settings): Boolean {
         prefs.edit()
             .putInt("startOn", s.startOn)
             .putBoolean("bgEnabled", s.bgEnabled)
@@ -185,7 +193,7 @@ class Store(context: Context) {
             .putBoolean("psClan", s.psClan)
             .putBoolean("psDeck", s.psDeck)
             .putBoolean("psWar", s.psWar)
-            .apply()
+            .commit()
     }
 
     // ---------------- stars ----------------
