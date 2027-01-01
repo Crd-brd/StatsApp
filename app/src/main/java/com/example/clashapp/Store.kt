@@ -14,6 +14,13 @@ import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
+private data class SettingsRecoveryCopy(
+    val schemaVersion: Int,
+    val savedAt: Long,
+    val payload: String,
+    val checksum: String
+)
+
 data class Settings(
     val startOn: Int = 0,                 // 0 = starred clan, 1 = starred player
     val bgEnabled: Boolean = false,
@@ -129,7 +136,15 @@ data class ProfileSnapshot(
 class Store(context: Context) {
     private val ctx = context.applicationContext
     private val prefs = ctx.getSharedPreferences("clash_prefs", Context.MODE_PRIVATE)
+    // Kept separate from clash_prefs so settings recovery can never roll back stars or app state.
+    private val settingsRecovery = ctx.getSharedPreferences("settings_recovery", Context.MODE_PRIVATE)
     private val gson = Gson()
+
+    companion object {
+        private const val SETTINGS_SCHEMA_VERSION = 1
+        private const val RECOVERY_COPY_A = "copy_a"
+        private const val RECOVERY_COPY_B = "copy_b"
+    }
     private val dir = File(ctx.filesDir, "history").apply { mkdirs() }
 
     // ---------------- settings ----------------
@@ -139,14 +154,130 @@ class Store(context: Context) {
     private fun settingBoolean(key: String, default: Boolean): Boolean =
         try { prefs.getBoolean(key, default) } catch (_: ClassCastException) { default }
 
-    fun loadSettings(): Settings {
+    private fun settingsChecksum(schema: Int, payload: String): String {
+        val bytes = "$schema:$payload".toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun encodeRecoveryCopy(settings: Settings): String {
+        val payload = gson.toJson(settings)
+        return gson.toJson(
+            SettingsRecoveryCopy(
+                schemaVersion = SETTINGS_SCHEMA_VERSION,
+                savedAt = System.currentTimeMillis(),
+                payload = payload,
+                checksum = settingsChecksum(SETTINGS_SCHEMA_VERSION, payload)
+            )
+        )
+    }
+
+    private fun decodeRecoveryCopy(raw: String?): SettingsRecoveryCopy? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val copy = gson.fromJson(raw, SettingsRecoveryCopy::class.java) ?: return null
+            if (copy.schemaVersion !in 1..SETTINGS_SCHEMA_VERSION) return null
+            if (copy.checksum != settingsChecksum(copy.schemaVersion, copy.payload)) return null
+            val value = gson.fromJson(copy.payload, Settings::class.java) ?: return null
+            if (!isValidSettings(value)) return null
+            copy
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isValidSettings(s: Settings): Boolean =
+        s.startOn in 0..1 &&
+            s.bgIntervalMinutes in setOf(10, 30, 60, 180, 360, 720, 1440) &&
+            s.retentionDays in 0..36500 &&
+            s.theme >= 0 &&
+            s.mergeAfterDays in 0..36500 &&
+            s.schedLeadMin in setOf(5, 10, 20, 30)
+
+    private fun saveRecoveryCopy(s: Settings): Boolean {
+        if (!isValidSettings(s)) return false
+        val a = decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_A, null))
+        val b = decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_B, null))
+        val target = when {
+            a == null -> RECOVERY_COPY_A
+            b == null -> RECOVERY_COPY_B
+            a.savedAt <= b.savedAt -> RECOVERY_COPY_A
+            else -> RECOVERY_COPY_B
+        }
+        return settingsRecovery.edit()
+            .putString(target, encodeRecoveryCopy(s))
+            .putInt("schema_version", SETTINGS_SCHEMA_VERSION)
+            .commit()
+    }
+
+    private fun latestRecoverySettings(): Settings? {
+        val copies = listOf(
+            decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_A, null)),
+            decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_B, null))
+        ).filterNotNull().sortedByDescending { it.savedAt }
+        for (copy in copies) {
+            try {
+                val migrated = migrateSettings(copy.schemaVersion, gson.fromJson(copy.payload, Settings::class.java))
+                if (isValidSettings(migrated)) return migrated
+            } catch (_: Exception) {
+                // Try the next older valid recovery copy.
+            }
+        }
+        return null
+    }
+
+    /**
+     * Settings schema is independent of the app version. Existing installations are
+     * treated as schema 1; future schema changes add an explicit step here.
+     */
+    private fun migrateSettings(fromVersion: Int, original: Settings): Settings {
+        var version = fromVersion
+        var value = original
+        while (version < SETTINGS_SCHEMA_VERSION) {
+            value = when (version) {
+                0 -> value // Baseline migration: preserve all legacy setting values.
+                else -> throw IllegalStateException("Unsupported settings schema")
+            }
+            version++
+        }
+        if (version != SETTINGS_SCHEMA_VERSION) throw IllegalStateException("Unsupported settings schema")
+        return value
+    }
+
+    private fun hasInvalidStoredSettings(): Boolean {
+        val expectedInts = mapOf(
+            "startOn" to setOf(0, 1),
+            "bgIntervalMinutes" to setOf(10, 30, 60, 180, 360, 720, 1440),
+            "retentionDays" to (0..36500).toSet(),
+            "theme" to null,
+            "mergeAfterDays" to (0..36500).toSet(),
+            "schedLeadMin" to setOf(5, 10, 20, 30)
+        )
+        for ((key, allowed) in expectedInts) {
+            if (!prefs.contains(key)) continue
+            val value = try { prefs.getInt(key, 0) } catch (_: ClassCastException) { return true }
+            if (value < 0 || (allowed != null && value !in allowed)) return true
+        }
+        val booleanKeys = listOf(
+            "bgEnabled", "bgWifiOnly", "saveTrophies", "saveDonations", "saveWar",
+            "saveClanStats", "schedWar", "schedDonation", "schedNotify", "savePlayers",
+            "psRecords", "psBattles", "psDonations", "psClan", "psDeck", "psWar"
+        )
+        for (key in booleanKeys) {
+            if (prefs.contains(key)) {
+                try { prefs.getBoolean(key, false) } catch (_: ClassCastException) { return true }
+            }
+        }
+        return false
+    }
+
+    private fun readSettingsFromPrefs(): Settings {
         val d = Settings()
-        val interval = settingInt("bgIntervalMinutes", d.bgIntervalMinutes)
-        val lead = settingInt("schedLeadMin", d.schedLeadMin)
         return Settings(
             startOn = settingInt("startOn", d.startOn).coerceIn(0, 1),
             bgEnabled = settingBoolean("bgEnabled", d.bgEnabled),
-            bgIntervalMinutes = interval.takeIf { it in setOf(10, 30, 60, 180, 360, 720, 1440) } ?: d.bgIntervalMinutes,
+            bgIntervalMinutes = settingInt("bgIntervalMinutes", d.bgIntervalMinutes)
+                .takeIf { it in setOf(10, 30, 60, 180, 360, 720, 1440) } ?: d.bgIntervalMinutes,
             bgWifiOnly = settingBoolean("bgWifiOnly", d.bgWifiOnly),
             saveTrophies = settingBoolean("saveTrophies", d.saveTrophies),
             saveDonations = settingBoolean("saveDonations", d.saveDonations),
@@ -157,7 +288,8 @@ class Store(context: Context) {
             mergeAfterDays = settingInt("mergeAfterDays", d.mergeAfterDays).coerceIn(0, 36500),
             schedWar = settingBoolean("schedWar", d.schedWar),
             schedDonation = settingBoolean("schedDonation", d.schedDonation),
-            schedLeadMin = lead.takeIf { it in setOf(5, 10, 20, 30) } ?: d.schedLeadMin,
+            schedLeadMin = settingInt("schedLeadMin", d.schedLeadMin)
+                .takeIf { it in setOf(5, 10, 20, 30) } ?: d.schedLeadMin,
             schedNotify = settingBoolean("schedNotify", d.schedNotify),
             savePlayers = settingBoolean("savePlayers", d.savePlayers),
             psRecords = settingBoolean("psRecords", d.psRecords),
@@ -169,8 +301,8 @@ class Store(context: Context) {
         )
     }
 
-    fun saveSettings(s: Settings): Boolean {
-        return prefs.edit()
+    private fun writeSettingsToPrefs(s: Settings): Boolean =
+        prefs.edit()
             .putInt("startOn", s.startOn)
             .putBoolean("bgEnabled", s.bgEnabled)
             .putInt("bgIntervalMinutes", s.bgIntervalMinutes)
@@ -194,6 +326,36 @@ class Store(context: Context) {
             .putBoolean("psDeck", s.psDeck)
             .putBoolean("psWar", s.psWar)
             .commit()
+
+    fun loadSettings(): Settings {
+        val schema = settingsRecovery.getInt("schema_version", SETTINGS_SCHEMA_VERSION)
+        val current = readSettingsFromPrefs()
+        if (hasInvalidStoredSettings()) {
+            val recovered = latestRecoverySettings()
+            if (recovered != null && writeSettingsToPrefs(recovered)) {
+                settingsRecovery.edit().putInt("schema_version", SETTINGS_SCHEMA_VERSION).commit()
+                return recovered
+            }
+        }
+        val migrated = try {
+            migrateSettings(schema, current)
+        } catch (_: Exception) {
+            latestRecoverySettings() ?: Settings()
+        }
+        if (!saveRecoveryCopy(migrated)) {
+            // Keep the valid current settings usable even if recovery storage is unavailable.
+            return migrated
+        }
+        return migrated
+    }
+
+    fun saveSettings(s: Settings): Boolean {
+        if (!isValidSettings(s)) return false
+        // Preserve the last readable state before replacing the live preferences.
+        val previous = loadSettings()
+        if (!saveRecoveryCopy(previous)) return false
+        if (!writeSettingsToPrefs(s)) return false
+        return saveRecoveryCopy(s)
     }
 
     // ---------------- stars ----------------
