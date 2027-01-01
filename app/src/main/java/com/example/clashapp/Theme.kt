@@ -150,14 +150,10 @@ private fun classicTheme(): ThemeDef = ThemeDef(
 )
 
 val AppThemes: List<ThemeDef> = listOf(
-    classicTheme(),                                                   // 0 (default: a color set per tab)
-    lightTheme(),                                                     // 1 white mode
-    darkTheme("Midnight", 0xFF000000, 0xFF111318, 0xFF7AA2FF, 0xFF9AA4B2),
-    darkTheme("Ocean", 0xFF04141F, 0xFF0A2A3C, 0xFF38BDF8, 0xFF2DD4BF),
-    darkTheme("Forest", 0xFF08170F, 0xFF10281B, 0xFF4ADE80, 0xFFA3E635),
-    darkTheme("Sunset", 0xFF1A0F12, 0xFF2A1A1F, 0xFFFB923C, 0xFFF472B6),
-    darkTheme("Berry", 0xFF160C1C, 0xFF261634, 0xFFF472B6, 0xFFC084FC),
-    darkTheme("Cardboard", 0xFF17110C, 0xFF261C14, 0xFFC99A5B, 0xFFE8D3A8)
+    classicTheme(), // 0
+    lightTheme(),   // 1; default for new installations
+    darkTheme("Dark", 0xFF111827, 0xFF1F2937, 0xFF3B82F6, 0xFF14B8A6) // 2
 )
 
-fun themeById(id: Int): ThemeDef = AppThemes.getOrElse(id) { AppThemes[0] }
+/** Older theme IDs are normalized by Store before they reach the UI. */
+fun themeById(id: Int): ThemeDef = AppThemes.getOrElse(id) { AppThemes[1] }
