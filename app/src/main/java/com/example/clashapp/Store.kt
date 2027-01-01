@@ -154,6 +154,12 @@ class Store(context: Context) {
     private fun settingBoolean(key: String, default: Boolean): Boolean =
         try { prefs.getBoolean(key, default) } catch (_: ClassCastException) { default }
 
+    private fun recoveryString(key: String): String? =
+        try { settingsRecovery.getString(key, null) } catch (_: ClassCastException) { null }
+
+    private fun recoveryInt(key: String, default: Int): Int =
+        try { settingsRecovery.getInt(key, default) } catch (_: ClassCastException) { default }
+
     private fun settingsChecksum(schema: Int, payload: String): String {
         val bytes = "$schema:$payload".toByteArray(Charsets.UTF_8)
         return MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -196,8 +202,8 @@ class Store(context: Context) {
 
     private fun saveRecoveryCopy(s: Settings): Boolean {
         if (!isValidSettings(s)) return false
-        val a = decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_A, null))
-        val b = decodeRecoveryCopy(settingsRecovery.getString(RECOVERY_COPY_B, null))
+        val a = decodeRecoveryCopy(recoveryString(RECOVERY_COPY_A))
+        val b = decodeRecoveryCopy(recoveryString(RECOVERY_COPY_B))
         val target = when {
             a == null -> RECOVERY_COPY_A
             b == null -> RECOVERY_COPY_B
@@ -328,7 +334,7 @@ class Store(context: Context) {
             .commit()
 
     fun loadSettings(): Settings {
-        val schema = settingsRecovery.getInt("schema_version", SETTINGS_SCHEMA_VERSION)
+        val schema = recoveryInt("schema_version", SETTINGS_SCHEMA_VERSION)
         val current = readSettingsFromPrefs()
         if (hasInvalidStoredSettings()) {
             val recovered = latestRecoverySettings()
