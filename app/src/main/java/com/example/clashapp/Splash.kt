@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,10 +58,20 @@ fun SplashScreen(onDone: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(SplashBg)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF173B72), SplashBg),
+                    center = androidx.compose.ui.geometry.Offset(160f, 260f),
+                    radius = 1150f
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x553B82F6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(100f, 420f), radius = 850f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x447C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(950f, 1450f), radius = 900f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x3320BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(800f, 400f), radius = 720f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33C99A5B), Color.Transparent), center = androidx.compose.ui.geometry.Offset(520f, 980f), radius = 520f)))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Logo()
             Spacer(Modifier.height(30.dp))
@@ -71,11 +82,5 @@ fun SplashScreen(onDone: () -> Unit) {
                 trackColor = Cardboard.copy(alpha = 0.2f)
             )
         }
-        Text(
-            "Made with Claude Code by cardboard",
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.55f)
-        )
     }
 }
