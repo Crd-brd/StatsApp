@@ -134,6 +134,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _history = MutableStateFlow<List<Snapshot>>(emptyList())
     val history: StateFlow<List<Snapshot>> = _history
+    private val _weeklyHistory = MutableStateFlow<List<Snapshot>>(emptyList())
+    val weeklyHistory: StateFlow<List<Snapshot>> = _weeklyHistory
+    private val _weeklyProfileHistory = MutableStateFlow<List<ProfileSnapshot>>(emptyList())
+    val weeklyProfileHistory: StateFlow<List<ProfileSnapshot>> = _weeklyProfileHistory
 
     private fun cleanTag(raw: String) =
         raw.trim().uppercase().removePrefix("#").replace("O", "0")
@@ -361,10 +365,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshHistory(clanTag: String) {
         viewModelScope.launch {
-            val (list, info) = withContext(Dispatchers.IO) {
-                store.loadSnapshots(clanTag) to StorageInfo(store.historySizeBytes(clanTag), store.historyTotalBytes())
+            val (list, weekly, info) = withContext(Dispatchers.IO) {
+                Triple(store.loadSnapshots(clanTag), store.loadWeeklySnapshots(clanTag), StorageInfo(store.historySizeBytes(clanTag), store.historyTotalBytes()))
             }
             _history.value = list
+            _weeklyHistory.value = weekly
             storage = info
         }
     }
@@ -392,6 +397,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val c = _clan.value.dataOrNull() ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.deleteSnapshot(c.tag, time) }
+            refreshHistory(c.tag)
+        }
+    }
+
+    fun deleteWeeklySnapshot(time: Long) {
+        val c = _clan.value.dataOrNull() ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.deleteWeeklySnapshot(c.tag, time) }
             refreshHistory(c.tag)
         }
     }
@@ -530,10 +543,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadProfileHistory() {
         val tag = curPlayer ?: return
         viewModelScope.launch {
-            val (list, bytes) = withContext(Dispatchers.IO) {
-                store.loadProfileSnapshots(tag) to store.profileSizeBytes(tag)
+            val (list, weekly, bytes) = withContext(Dispatchers.IO) {
+                Triple(store.loadProfileSnapshots(tag), store.loadWeeklyProfileSnapshots(tag), store.profileSizeBytes(tag))
             }
             _profileHistory.value = list
+            _weeklyProfileHistory.value = weekly
             profileBytes = bytes
         }
     }
@@ -583,6 +597,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tag = curPlayer ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.deleteProfileSnapshot(tag, time) }
+            loadProfileHistory()
+        }
+    }
+
+    fun deleteWeeklyProfileSnapshot(time: Long) {
+        val tag = curPlayer ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.deleteWeeklyProfileSnapshot(tag, time) }
             loadProfileHistory()
         }
     }
