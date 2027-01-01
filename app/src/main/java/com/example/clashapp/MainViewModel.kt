@@ -671,8 +671,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(s: Settings) {
         val old = settings
+        if (!store.saveSettings(s)) {
+            toast = "Settings could not be saved. Please try again."
+            return
+        }
         settings = s
-        store.saveSettings(s)
         if (old.bgEnabled != s.bgEnabled || old.bgIntervalMinutes != s.bgIntervalMinutes ||
             old.bgWifiOnly != s.bgWifiOnly
         ) {
