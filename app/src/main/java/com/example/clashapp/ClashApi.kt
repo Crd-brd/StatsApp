@@ -5,7 +5,6 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
-import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 interface ClashApi {
@@ -15,9 +14,6 @@ interface ClashApi {
 
     @GET("players/{tag}/battlelog")
     suspend fun getBattleLog(@Path("tag", encoded = true) tag: String): List<Battle>
-
-    @GET("clans")
-    suspend fun searchClans(@Query("name") name: String): List<ClanSearchResult>
 
     @GET("clans/{tag}")
     suspend fun getClan(@Path("tag", encoded = true) tag: String): Clan
