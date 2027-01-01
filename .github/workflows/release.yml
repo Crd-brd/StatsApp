@@ -6,7 +6,7 @@ on:
       version:
         description: "Version number, e.g. 1.1.0 or 0.1.9.8_beta6"
         required: true
-        default: "0.1.9.9_beta3"
+        default: "0.1.9.9_beta4"
 
 permissions:
   contents: write
