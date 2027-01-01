@@ -698,7 +698,7 @@ class Store(context: Context) {
 
     fun historySizeBytes(clanTag: String): Long {
         val name = nameOf(clanTag)
-        return tailFile(name).length() + archFile(name).length() + legacyFile(name).length() + weeklyFile(name).length() + weeklyFile(name).length() + legacyFile(name).length()
+        return tailFile(name).length() + archFile(name).length() + legacyFile(name).length() + weeklyFile(name).length
     }
 
     fun historyTotalBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
