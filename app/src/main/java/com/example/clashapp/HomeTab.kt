@@ -64,12 +64,10 @@ fun HomeTab(vm: MainViewModel) {
                     contentScale = ContentScale.Fit
                 )
                 Spacer(Modifier.height(24.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    color = if (lightMode) Color(0x8FDCE9FF) else MaterialTheme.colorScheme.surface.copy(alpha = 0.38f),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 5.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(
