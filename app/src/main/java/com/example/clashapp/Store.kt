@@ -170,7 +170,7 @@ class Store(context: Context) {
     }
 
     fun saveSettings(s: Settings): Boolean {
-        prefs.edit()
+        return prefs.edit()
             .putInt("startOn", s.startOn)
             .putBoolean("bgEnabled", s.bgEnabled)
             .putInt("bgIntervalMinutes", s.bgIntervalMinutes)
