@@ -1,6 +1,16 @@
 package com.example.clashapp
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,11 +24,25 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeTab(vm: MainViewModel) {
+    val playerState by vm.player.collectAsState()
+    val clanState by vm.clan.collectAsState()
+    LaunchedEffect(playerState) {
+        val p = playerState.dataOrNull()
+        if (p != null) vm.recordRecent(p.tag, p.name, false)
+    }
+    LaunchedEffect(clanState) {
+        val c = clanState.dataOrNull()
+        if (c != null) vm.recordRecent(c.tag, c.name, true)
+    }
+    var showAllRecent by remember { mutableStateOf(false) }
     val players = vm.stars.filter { !it.isClan }
     val clans = vm.stars.filter { it.isClan }
     val query = if (vm.homeSearchIsClan) vm.clanInput else vm.playerInput
 
-    Column(
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x333B82F6), Color.Transparent), radius = 520f)))
+      Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2220BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 260f), radius = 420f)))
+      Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -63,6 +87,12 @@ fun HomeTab(vm: MainViewModel) {
             }
         }
 
+        HomeRecentSection(
+            entries = vm.recentProfiles.filter { it.isClan == vm.homeSearchIsClan },
+            onOpen = { item -> if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) },
+            onShowMore = { showAllRecent = true }
+        )
+
         HomeStarredSection(
             title = "Starred players",
             emptyText = "Players you star will appear here.",
@@ -78,6 +108,27 @@ fun HomeTab(vm: MainViewModel) {
             onOpen = { vm.openClan(it) }
         )
         Spacer(Modifier.height(8.dp))
+      }
+      if (showAllRecent) {
+          val recent = vm.recentProfiles.filter { it.isClan == vm.homeSearchIsClan }
+          AlertDialog(
+              onDismissRequest = { showAllRecent = false },
+              title = { Text(if (vm.homeSearchIsClan) "Recent clans" else "Recent players") },
+              text = {
+                  Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                      recent.forEach { item ->
+                          TextButton(onClick = { showAllRecent = false; if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) }) {
+                              Column(Modifier.fillMaxWidth()) {
+                                  Text(item.name, fontWeight = FontWeight.SemiBold)
+                                  Muted(item.tag, 11)
+                              }
+                          }
+                      }
+                  }
+              },
+              confirmButton = { TextButton(onClick = { showAllRecent = false }) { Text("Close") } }
+          )
+      }
     }
 }
 
@@ -111,6 +162,37 @@ private fun HomeStarredSection(
                     }
                     AppIcon(Ico.ChevronRight, iconSize = 18.dp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentSection(
+    entries: List<RecentProfile>,
+    onOpen: (RecentProfile) -> Unit,
+    onShowMore: () -> Unit
+) {
+    Panel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PanelTitle("Recent")
+            Spacer(Modifier.weight(1f))
+            if (entries.size > 2) TextButton(onClick = onShowMore, contentPadding = PaddingValues(0.dp)) { Text("Show more") }
+        }
+        if (entries.isEmpty()) {
+            Muted("Profiles you open will appear here.", 12)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.take(2).forEach { item ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).clickable { onOpen(item) }.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
+                        Muted(item.tag, 10)
+                    }
+                }
+                if (entries.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
