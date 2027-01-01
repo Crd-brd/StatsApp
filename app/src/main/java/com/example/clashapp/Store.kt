@@ -336,10 +336,12 @@ class Store(context: Context) {
     fun loadSettings(): Settings {
         val schema = recoveryInt("schema_version", SETTINGS_SCHEMA_VERSION)
         val current = readSettingsFromPrefs()
+        val hasRecovery = decodeRecoveryCopy(recoveryString(RECOVERY_COPY_A)) != null ||
+            decodeRecoveryCopy(recoveryString(RECOVERY_COPY_B)) != null
         if (hasInvalidStoredSettings()) {
             val recovered = latestRecoverySettings()
             if (recovered != null && writeSettingsToPrefs(recovered)) {
-                settingsRecovery.edit().putInt("schema_version", SETTINGS_SCHEMA_VERSION).commit()
+                saveRecoveryCopy(recovered)
                 return recovered
             }
         }
@@ -348,9 +350,13 @@ class Store(context: Context) {
         } catch (_: Exception) {
             latestRecoverySettings() ?: Settings()
         }
-        if (!saveRecoveryCopy(migrated)) {
-            // Keep the valid current settings usable even if recovery storage is unavailable.
-            return migrated
+        // Seed recovery storage once for existing installations. Do not refresh it on
+        // every launch: doing so would gradually erase the useful pre-change copies.
+        if (!hasRecovery) saveRecoveryCopy(migrated)
+        if (schema != SETTINGS_SCHEMA_VERSION) {
+            settingsRecovery.edit().putInt("schema_version", SETTINGS_SCHEMA_VERSION).commit()
+            writeSettingsToPrefs(migrated)
+            saveRecoveryCopy(migrated)
         }
         return migrated
     }
