@@ -18,10 +18,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal fun LazyListScope.historyItems(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
+internal fun LazyListScope.historyItems(vm: MainViewModel, clan: Clan, hist: List<Snapshot>, weekly: List<Snapshot>) {
     item { Column(Modifier.padding(16.dp)) { HistorySummary(vm, hist) } }
     item { Column(Modifier.padding(horizontal = 16.dp)) { SaveOptions(vm) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { StoragePanel(vm, clan, hist) } }
+    if (weekly.isNotEmpty()) {
+        item { Text("Weekly records (kept permanently)", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) }
+        items(weekly.asReversed(), key = { "weekly-${it.time}" }) { snap -> SnapshotRow(vm, snap, weekly = true) }
+    }
     if (hist.size >= 2) {
         item { Column(Modifier.padding(16.dp)) { MemberTrend(vm, clan, hist) } }
     }
@@ -149,7 +153,7 @@ private fun MemberTrend(vm: MainViewModel, clan: Clan, hist: List<Snapshot>) {
 }
 
 @Composable
-private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
+private fun SnapshotRow(vm: MainViewModel, snap: Snapshot, weekly: Boolean = false) {
     val open = vm.expandedSnap == snap.time
     val hasTrophies = snap.members.orEmpty().any { it.trophies != null }
     val hasDonations = snap.members.orEmpty().any { it.donations != null }
@@ -218,7 +222,7 @@ private fun SnapshotRow(vm: MainViewModel, snap: Snapshot) {
                         }
                     }
                 }
-                TextButton(onClick = { vm.deleteSnapshot(snap.time) }) {
+                TextButton(onClick = { if (weekly) vm.deleteWeeklySnapshot(snap.time) else vm.deleteSnapshot(snap.time) }) {
                     Text("Delete this snapshot", color = MaterialTheme.colorScheme.error)
                 }
             }
