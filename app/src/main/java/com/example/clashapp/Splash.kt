@@ -72,6 +72,12 @@ fun SplashScreen(onDone: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x447C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(950f, 1450f), radius = 900f)))
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x3320BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(800f, 400f), radius = 720f)))
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33C99A5B), Color.Transparent), center = androidx.compose.ui.geometry.Offset(520f, 980f), radius = 520f)))
+        Text(
+            "Made with AI, by cardboard",
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            color = Color.White.copy(alpha = 0.58f),
+            fontSize = 12.sp
+        )
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Logo()
             Spacer(Modifier.height(30.dp))
