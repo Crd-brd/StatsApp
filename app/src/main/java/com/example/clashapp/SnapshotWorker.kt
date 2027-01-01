@@ -34,7 +34,7 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
- * Saves a snapshot of each starred clan (max 5). Returns true if something failed.
+ * Saves a snapshot of every starred clan. Returns true if something failed.
  * force = true always saves (scheduled saves); note labels the snapshot and protects it from merging;
  * withLive = true also records the running war week.
  */
@@ -46,7 +46,7 @@ internal suspend fun saveStarredClans(
     withLive: Boolean
 ): Boolean {
     val store = Store(ctx)
-    val clans = store.loadStars().filter { it.isClan }.take(5)
+    val clans = store.loadStars().filter { it.isClan }
     val api = Api.service
     var failed = false
     for (c in clans) {
@@ -91,13 +91,13 @@ internal suspend fun saveStarredClans(
 }
 
 /**
- * Saves a profile snapshot of each starred player (max 5). Returns true if something failed.
+ * Saves a profile snapshot of every starred player when player saving is enabled. Returns true if something failed.
  * Battles are saved as results only, and only the ones not saved before.
  */
 internal suspend fun saveStarredPlayers(ctx: Context, s: Settings, note: String?, force: Boolean): Boolean {
     if (!s.savePlayers) return false
     val store = Store(ctx)
-    val players = store.loadStars().filter { !it.isClan }.take(5)
+    val players = store.loadStars().filter { !it.isClan }
     if (players.isEmpty()) return false
     val api = Api.service
     val warCache = HashMap<String, WarData>()
@@ -268,7 +268,7 @@ object BackgroundWakeScheduler {
     }
 }
 
-/** The short "Updating clan data" notification shown while a scheduled save runs (optional). */
+/** The short background-save notification shown while starred data is being updated (optional). */
 object SyncNotification {
     private const val CHANNEL = "sync"
     const val ID = 4711
@@ -276,7 +276,7 @@ object SyncNotification {
     private fun ensureChannel(ctx: Context) {
         val channel = NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
             .setName("Data updates")
-            .setDescription("Shown for a few seconds while StatsApp saves clan data in the background")
+            .setDescription("Shown while StatsApp saves starred data in the background")
             .build()
         NotificationManagerCompat.from(ctx).createNotificationChannel(channel)
     }
@@ -286,7 +286,7 @@ object SyncNotification {
         return NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle("StatsApp")
-            .setContentText("Updating clan data\u2026")
+            .setContentText("Updating starred data\u2026")
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
