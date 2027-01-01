@@ -28,6 +28,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val settings = Store(context).loadSettings()
         ScheduledSaves.sync(context, settings, replace = false)
-        BackgroundWakeScheduler.sync(context, settings, replace = false)
+        BackgroundWakeScheduler.sync(context, settings, replace = true)
     }
 }
