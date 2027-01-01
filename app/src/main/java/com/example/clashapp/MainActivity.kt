@@ -8,15 +8,22 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +41,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -70,7 +79,6 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         }
     }
 
-    // dark icons in the status/navigation bar for the white theme, light icons otherwise
     val lightBars = !splash && theme.isLight
     SideEffect {
         val window = findActivity(view.context)?.window
@@ -82,12 +90,10 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     }
 
     if (splash) {
-        // Startup is independent of starred profiles; Home is always the first destination.
         SplashScreen { splash = false }
         return
     }
 
-    // system back: go to the previously visited page; only at the very start offer to exit
     BackHandler(enabled = true) {
         if (!vm.goBack()) vm.showExit = true
     }
@@ -97,35 +103,99 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = { BottomBar(if (onHome) -1 else tab) { if (it == -1) vm.showHome() else vm.selectTab(it) } }
+                bottomBar = {
+                    BottomBar(if (onHome) -1 else tab) {
+                        if (it == -1) vm.showHome() else vm.selectTab(it)
+                    }
+                }
             ) { pad ->
                 Box(Modifier.padding(pad)) {
-                    if (onHome) HomeTab(vm) else when (tab) {
-                        0 -> PlayerTab(vm)
-                        1 -> ClanTab(vm)
-                        else -> SettingsTab(vm)
+                    AnimatedContent(
+                        targetState = onHome to tab,
+                        transitionSpec = {
+                            (fadeIn() + slideInVertically(initialOffsetY = { it / 28 }))
+                                .togetherWith(fadeOut())
+                        },
+                        label = "destination-transition"
+                    ) { destination ->
+                        val (home, selectedTab) = destination
+                        if (home) {
+                            HomeTab(vm)
+                        } else {
+                            when (selectedTab) {
+                                0 -> PlayerTab(vm)
+                                1 -> ClanTab(vm)
+                                else -> SettingsTab(vm)
+                            }
+                        }
                     }
                 }
             }
             if (vm.showExit) {
-                AlertDialog(
-                    onDismissRequest = { vm.showExit = false },
-                    title = { Text("Exit StatsApp?") },
-                    text = { Text("You are on the first page. Do you want to close the app?") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            vm.showExit = false
-                            findActivity(context)?.finish()
-                        }) { Text("Exit") }
-                    },
-                    dismissButton = { TextButton(onClick = { vm.showExit = false }) { Text("Stay") } }
+                ExitConfirmation(
+                    onStay = { vm.showExit = false },
+                    onQuit = {
+                        vm.showExit = false
+                        findActivity(context)?.finish()
+                    }
                 )
             }
         }
     }
 }
 
-/** Slim custom bottom bar (the stock one is fixed at 80 dp). */
+@Composable
+private fun ExitConfirmation(onStay: () -> Unit, onQuit: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Dialog(
+        onDismissRequest = onStay,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = maxHeight * 0.20f),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Leave StatsApp?", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Are you sure you want to quit?",
+                        fontSize = 14.sp,
+                        color = cs.onSurface.copy(alpha = 0.72f)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onStay,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Stay", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onQuit,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Quit")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Slim custom bottom bar. */
 @Composable
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -146,7 +216,9 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
             val destination = i - 1
             val sel = destination == selected
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(if (i == 0) -1 else i - 1) },
+                Modifier.weight(1f).fillMaxHeight().clickable {
+                    onSelect(if (i == 0) -1 else i - 1)
+                },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -156,7 +228,11 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                         .background(if (sel) cs.secondaryContainer else Color.Transparent)
                         .padding(horizontal = 18.dp, vertical = 2.dp)
                 ) {
-                    AppIcon(icon, iconSize = 22.dp, tint = if (sel) cs.primary else cs.onSurface.copy(alpha = 0.7f))
+                    AppIcon(
+                        icon,
+                        iconSize = 22.dp,
+                        tint = if (sel) cs.primary else cs.onSurface.copy(alpha = 0.7f)
+                    )
                 }
                 Text(
                     label,
