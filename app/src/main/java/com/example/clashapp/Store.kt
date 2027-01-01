@@ -31,7 +31,7 @@ data class Settings(
     val saveWar: Boolean = true,
     val saveClanStats: Boolean = true,
     val retentionDays: Int = 90,          // 0 = keep forever
-    val theme: Int = 0,                   // index into AppThemes
+    val theme: Int = 1,                   // Light is the default for new installations
     val mergeAfterDays: Int = 7,          // older than this: one snapshot per day
     val schedWar: Boolean = true,         // save just before the war week ends (Monday 10:00 UTC)
     val schedDonation: Boolean = true,    // save just before donations reset (Sunday midnight GMT)
@@ -262,7 +262,7 @@ class Store(context: Context) {
                 "startOn" -> value in 0..1
                 "bgIntervalMinutes" -> value in setOf(10, 30, 60, 180, 360, 720, 1440)
                 "retentionDays", "mergeAfterDays" -> value in 0..36500
-                "theme" -> value in AppThemes.indices
+                "theme" -> value in 0..7
                 "schedLeadMin" -> value in setOf(5, 10, 20, 30)
                 else -> true
             }
@@ -294,7 +294,11 @@ class Store(context: Context) {
             saveWar = settingBoolean("saveWar", d.saveWar),
             saveClanStats = settingBoolean("saveClanStats", d.saveClanStats),
             retentionDays = settingInt("retentionDays", d.retentionDays).coerceIn(0, 36500),
-            theme = settingInt("theme", d.theme).coerceAtLeast(0),
+            theme = when (settingInt("theme", d.theme)) {
+                0 -> 0 // Keep Classic selected by existing users.
+                1 -> 1 // Keep Light selected by existing users.
+                else -> 2 // Map all older colour themes to the new Dark theme.
+            },
             mergeAfterDays = settingInt("mergeAfterDays", d.mergeAfterDays).coerceIn(0, 36500),
             schedWar = settingBoolean("schedWar", d.schedWar),
             schedDonation = settingBoolean("schedDonation", d.schedDonation),
