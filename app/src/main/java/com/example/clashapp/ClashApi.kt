@@ -1,6 +1,5 @@
 package com.example.clashapp
 
-import android.util.Base64
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -32,11 +31,8 @@ interface ClashApi {
 
 /** One shared client for the whole app (UI and background worker). */
 object Api {
-    private val apiKey: String by lazy {
-        String(Base64.decode(BuildConfig.CLASH_API_KEY_BASE64, Base64.DEFAULT), Charsets.UTF_8)
-    }
-
-    // RoyaleAPI proxy: lets the app work from any phone / network
+    // Keep API authentication straightforward: the token is injected as a normal
+    // BuildConfig string at build time; there is no runtime Base64 decoding.
     private const val BASE_URL = "https://proxy.royaleapi.dev/v1/"
 
     val service: ClashApi by lazy {
@@ -44,11 +40,12 @@ object Api {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("Authorization", "Bearer $apiKey")
-                        .build()
-                )
+                val request = chain.request().newBuilder()
+                val key = BuildConfig.CLASH_API_KEY
+                if (key.isNotBlank()) {
+                    request.header("Authorization", "Bearer $key")
+                }
+                chain.proceed(request.build())
             }
             .build()
         Retrofit.Builder()
