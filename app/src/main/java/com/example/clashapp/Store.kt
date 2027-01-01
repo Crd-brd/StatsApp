@@ -507,6 +507,7 @@ class Store(context: Context) {
     /** Migrates legacy clan files and moves scheduled records into permanent weekly storage. */
     private fun migrateLegacy(name: String) {
         val legacy = legacyFile(name)
+        if (prefs.getBoolean("weekly_migration_v2_$name", false) && !legacy.exists()) return
         val archived = readArchive(archFile(name))
         val recent = readPlain(tailFile(name))
         val legacyRecords = if (legacy.exists()) {
@@ -532,11 +533,15 @@ class Store(context: Context) {
         if (legacy.exists() && !legacy.delete() && legacy.exists()) {
             throw IllegalStateException("Migrated history but could not remove legacy file ${legacy.name}")
         }
+        if (!prefs.edit().putBoolean("weekly_migration_v2_$name", true).commit()) {
+            throw IllegalStateException("Could not record completion of history migration for $name")
+        }
     }
 
     /** Player counterpart: recover p_TAG.json as well as current line/archive files. */
     private fun migrateLegacyProfile(name: String) {
         val legacy = legacyFile(name)
+        if (prefs.getBoolean("weekly_migration_v2_$name", false) && !legacy.exists()) return
         val archived = readArchiveAs(archFile(name), ProfileSnapshot::class.java)
         val recent = readPlainAs(tailFile(name), ProfileSnapshot::class.java)
         val legacyRecords = if (legacy.exists()) {
@@ -569,6 +574,9 @@ class Store(context: Context) {
         }
         if (legacy.exists() && !legacy.delete() && legacy.exists()) {
             throw IllegalStateException("Migrated player history but could not remove legacy file ${legacy.name}")
+        }
+        if (!prefs.edit().putBoolean("weekly_migration_v2_$name", true).commit()) {
+            throw IllegalStateException("Could not record completion of player history migration for $name")
         }
     }
 
