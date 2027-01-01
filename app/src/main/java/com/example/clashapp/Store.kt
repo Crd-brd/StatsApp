@@ -732,7 +732,11 @@ class Store(context: Context) {
                 lines.filter { it.isNotBlank() }.map { gson.fromJson(it, ProfileSnapshot::class.java) ?: throw IllegalStateException("Invalid player archive: $name") }.toList()
             } else emptyList()
             val recent = strictLines(tailFile(name)) { gson.fromJson(it, ProfileSnapshot::class.java) }
-            return (archived + recent).distinctBy { it.time }.sortedBy { it.time }
+            val legacy = if (legacyFile(name).exists()) {
+                val type = object : TypeToken<List<ProfileSnapshot>>() {}.type
+                gson.fromJson<List<ProfileSnapshot>>(legacyFile(name).readText(), type) ?: throw IllegalStateException("Invalid legacy player history: $name")
+            } else emptyList()
+            return (archived + recent + legacy).distinctBy { it.time }.sortedBy { it.time }
         }
         val names = allNames()
         val clans = names.filterNot { it.startsWith("p_") }.map { name ->
