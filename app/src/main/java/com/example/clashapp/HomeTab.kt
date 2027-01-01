@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
@@ -38,13 +39,14 @@ fun HomeTab(vm: MainViewModel) {
     val recent = vm.recentProfiles.filter { it.isClan == vm.homeSearchIsClan }
     val query = if (vm.homeSearchIsClan) vm.clanInput else vm.playerInput
     val accent = MaterialTheme.colorScheme.primary
+    val lightMode = themeById(vm.settings.theme).isLight
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x383B82F6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(100f, 180f), radius = 760f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x3020BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 260f), radius = 520f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x267C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(650f, 1250f), radius = 560f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2422D3EE), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1750f), radius = 460f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x20A78BFA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(80f, 1500f), radius = 380f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x663B82F6 else 0x383B82F6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(100f, 180f), radius = 760f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x5820BFA9 else 0x3020BFA9), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 260f), radius = 520f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x4C7C3AED else 0x267C3AED), Color.Transparent), center = androidx.compose.ui.geometry.Offset(650f, 1250f), radius = 560f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x4822D3EE else 0x2422D3EE), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1750f), radius = 460f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(if (lightMode) 0x40A78BFA else 0x20A78BFA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(80f, 1500f), radius = 380f)))
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val topSpace = ((maxHeight - 390.dp) / 2).coerceAtLeast(24.dp)
             Column(
@@ -55,15 +57,15 @@ fun HomeTab(vm: MainViewModel) {
                 Image(
                     painter = painterResource(id = R.drawable.statsapp_logo),
                     contentDescription = "StatsApp",
-                    modifier = Modifier.size(96.dp),
+                    modifier = Modifier.size(115.dp),
                     contentScale = ContentScale.Fit
                 )
                 Spacer(Modifier.height(24.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
-                    tonalElevation = 2.dp,
+                    color = if (lightMode) Color(0xB9DCE9FF) else MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
+                    tonalElevation = 0.dp,
                     shadowElevation = 5.dp
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -75,7 +77,7 @@ fun HomeTab(vm: MainViewModel) {
                             Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
                                 shape = RoundedCornerShape(13.dp), color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                    Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp, textAlign = TextAlign.Center)
                                 }
                             }
                             Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
@@ -89,9 +91,9 @@ fun HomeTab(vm: MainViewModel) {
                             value = query,
                             onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
-                            placeholder = { Text(if (vm.homeSearchIsClan) "Search clan by name or tag" else "Search player by name or tag") },
+                            placeholder = { Text(if (vm.homeSearchIsClan) "Enter clan name or tag" else "Enter player tag") },
                             trailingIcon = {
-                                FilledIconButton(onClick = { if (vm.homeSearchIsClan) vm.searchClan() else vm.searchPlayer() },
+                                FilledIconButton(onClick = { vm.searchFromHome() },
                                     enabled = query.isNotBlank(), modifier = Modifier.padding(end = 4.dp)) {
                                     AppIcon(Ico.Search, iconSize = 19.dp)
                                 }
@@ -102,7 +104,7 @@ fun HomeTab(vm: MainViewModel) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        Surface(Modifier.size(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
+                        Surface(Modifier.fillMaxWidth().height(44.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
                             shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(Ico.Star, iconSize = 19.dp, tint = accent)
@@ -113,7 +115,7 @@ fun HomeTab(vm: MainViewModel) {
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                         if (recent.isNotEmpty()) {
-                            Surface(Modifier.size(48.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
+                            Surface(Modifier.fillMaxWidth().height(44.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
                                 shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     AppIcon(Ico.Repeat, iconSize = 19.dp, tint = accent)
@@ -175,6 +177,26 @@ fun HomeTab(vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+
+        if (vm.clanNameResults.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { vm.clanNameResults = emptyList() },
+                title = { Text("Choose a clan") },
+                text = {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        vm.clanNameResults.forEach { match ->
+                            TextButton(onClick = { vm.selectClanSearchResult(match) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(match.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text("${match.tag} · ${match.members ?: 0} members", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { vm.clanNameResults = emptyList() }) { Text("Cancel") } }
+            )
         }
 
         if (showAllRecent) {
