@@ -704,7 +704,7 @@ class Store(context: Context) {
     fun historyTotalBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
 
     fun exportJson(clanTag: String): String =
-        synchronized(LOCK) { gson.toJson(readAll(nameOf(clanTag))) }
+        synchronized(LOCK) { val name = nameOf(clanTag); gson.toJson(readAll(name) + readWeekly(name)) }
 
     /** Builds a portable backup of every saved history without migrating or rewriting source files. */
     fun createAllHistoryBackup(): Pair<String, BackupSummary> = synchronized(LOCK) {
@@ -889,18 +889,23 @@ class Store(context: Context) {
                 ?: throw IllegalStateException("Clan export is empty")
             if (snapshots.isEmpty() || snapshots.any { it.time <= 0L || it.clanName.isBlank() }) throw IllegalStateException("Clan export contains invalid snapshots")
             if (snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) throw IllegalStateException("Clan export contains conflicting snapshots at the same time")
-            val merged = (readAll(cleanTag) + snapshots).distinctBy { it.time }.sortedBy { it.time }
+            val merged = (readAll(cleanTag) + snapshots.filterNot { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+            val weekly = (readWeekly(cleanTag) + snapshots.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
             writeSplit(cleanTag, merged, now)
-            BackupSummary(1, 0, merged.size, 0, json.toByteArray(Charsets.UTF_8).size.toLong())
+            if (weekly.isNotEmpty()) writeWeekly(cleanTag, weekly)
+            BackupSummary(1, 0, merged.size + weekly.size, 0, json.toByteArray(Charsets.UTF_8).size.toLong())
         } else {
             val type = object : TypeToken<List<ProfileSnapshot>>() {}.type
             val snapshots = try { gson.fromJson<List<ProfileSnapshot>>(json, type) } catch (e: Exception) { throw IllegalStateException("Player export could not be parsed", e) }
                 ?: throw IllegalStateException("Player export is empty")
             if (snapshots.isEmpty() || snapshots.any { it.time <= 0L || it.name.isBlank() }) throw IllegalStateException("Player export contains invalid snapshots")
             if (snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) throw IllegalStateException("Player export contains conflicting snapshots at the same time")
-            val merged = (readProfiles("p_" + cleanTag) + snapshots).distinctBy { it.time }.sortedBy { it.time }
-            writeProfiles("p_" + cleanTag, merged, now)
-            BackupSummary(0, 1, 0, merged.size, json.toByteArray(Charsets.UTF_8).size.toLong())
+            val name = "p_" + cleanTag
+            val merged = (readProfiles(name) + snapshots.filterNot { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+            val weekly = (loadWeeklyProfileSnapshots(cleanTag) + snapshots.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+            writeProfiles(name, merged, now)
+            writePlainAny(weeklyFile(name), weekly)
+            BackupSummary(0, 1, 0, merged.size + weekly.size, json.toByteArray(Charsets.UTF_8).size.toLong())
         }
     }
 
