@@ -79,12 +79,12 @@ data class SnapMember(
 data class StorageInfo(val clanBytes: Long, val totalBytes: Long)
 
 /** One identifiable history section in a portable backup. */
-data class ClanHistoryBackup(val clan_tag: String, val snapshots: List<Snapshot>)
-data class PlayerHistoryBackup(val player_tag: String, val snapshots: List<ProfileSnapshot>)
+data class ClanHistoryBackup(val clan_tag: String, val snapshots: List<Snapshot>, val weekly_snapshots: List<Snapshot>? = null)
+data class PlayerHistoryBackup(val player_tag: String, val snapshots: List<ProfileSnapshot>, val weekly_snapshots: List<ProfileSnapshot>? = null)
 data class BackupCounts(val clans: Int, val players: Int, val clan_snapshots: Int, val player_snapshots: Int)
 private data class BackupPayload(
     val format: String = "statsapp-backup",
-    val version: Int = 1,
+    val version: Int = 2,
     val exported_at: String,
     val counts: BackupCounts,
     val clan_histories: List<ClanHistoryBackup>,
@@ -736,11 +736,15 @@ class Store(context: Context) {
         }
         val names = allNames()
         val clans = names.filterNot { it.startsWith("p_") }.map { name ->
-            ClanHistoryBackup("#" + name, strictClan(name))
-        }.filter { it.snapshots.isNotEmpty() }
+            val all = strictClan(name)
+            val weekly = (readWeekly(name) + all.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+            ClanHistoryBackup("#" + name, all.filterNot { isWeeklyRecord(it.note) }, weekly)
+        }.filter { it.snapshots.isNotEmpty() || !it.weekly_snapshots.isNullOrEmpty() }
         val players = names.filter { it.startsWith("p_") }.map { name ->
-            PlayerHistoryBackup("#" + name.removePrefix("p_"), strictPlayer(name))
-        }.filter { it.snapshots.isNotEmpty() }
+            val all = strictPlayer(name)
+            val weekly = (readPlainAs(weeklyFile(name), ProfileSnapshot::class.java) + all.filter { isWeeklyRecord(it.note) }).distinctBy { it.time }.sortedBy { it.time }
+            PlayerHistoryBackup("#" + name.removePrefix("p_"), all.filterNot { isWeeklyRecord(it.note) }, weekly)
+        }.filter { it.snapshots.isNotEmpty() || !it.weekly_snapshots.isNullOrEmpty() }
         val counts = BackupCounts(clans.size, players.size, clans.sumOf { it.snapshots.size }, players.sumOf { it.snapshots.size })
         val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -769,7 +773,7 @@ class Store(context: Context) {
             throw IllegalStateException("Backup JSON is invalid", e)
         }
         val payload = backup.payload ?: throw IllegalStateException("Backup payload is missing")
-        if (payload.format != "statsapp-backup" || payload.version != 1) {
+        if (payload.format != "statsapp-backup" || payload.version !in 1..2) {
             throw IllegalStateException("Unsupported backup format or version")
         }
         if (!backup.sha256.matches(Regex("[0-9a-fA-F]{64}"))) {
@@ -805,22 +809,22 @@ class Store(context: Context) {
         for (entry in clanHistories) {
             val name = validateTag(entry.clan_tag, "")
             if (!clanNamesSeen.add(name)) throw IllegalStateException("Backup contains duplicate clan tags")
-            if (entry.snapshots.isEmpty()) throw IllegalStateException("Backup contains an empty clan history")
-            if (entry.snapshots.any { it.time <= 0L || it.clanName.isBlank() }) {
+            if (entry.snapshots.isEmpty() && entry.weekly_snapshots.isNullOrEmpty()) throw IllegalStateException("Backup contains an empty clan history")
+            if ((entry.snapshots + entry.weekly_snapshots.orEmpty()).any { it.time <= 0L || it.clanName.isBlank() }) {
                 throw IllegalStateException("Backup contains an invalid clan snapshot")
             }
-            if (entry.snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) {
+            if ((entry.snapshots + entry.weekly_snapshots.orEmpty()).groupBy { it.time }.any { it.value.distinct().size > 1 }) {
                 throw IllegalStateException("Backup contains conflicting clan snapshots at the same time")
             }
         }
         for (entry in playerHistories) {
             val name = validateTag(entry.player_tag, "p_")
             if (!playerNamesSeen.add(name)) throw IllegalStateException("Backup contains duplicate player tags")
-            if (entry.snapshots.isEmpty()) throw IllegalStateException("Backup contains an empty player history")
-            if (entry.snapshots.any { it.time <= 0L || it.name.isBlank() }) {
+            if (entry.snapshots.isEmpty() && entry.weekly_snapshots.isNullOrEmpty()) throw IllegalStateException("Backup contains an empty player history")
+            if ((entry.snapshots + entry.weekly_snapshots.orEmpty()).any { it.time <= 0L || it.name.isBlank() }) {
                 throw IllegalStateException("Backup contains an invalid player snapshot")
             }
-            if (entry.snapshots.groupBy { it.time }.any { it.value.distinct().size > 1 }) {
+            if ((entry.snapshots + entry.weekly_snapshots.orEmpty()).groupBy { it.time }.any { it.value.distinct().size > 1 }) {
                 throw IllegalStateException("Backup contains conflicting player snapshots at the same time")
             }
         }
@@ -831,16 +835,24 @@ class Store(context: Context) {
         for (entry in clanHistories) {
             val name = validateTag(entry.clan_tag, "")
             val current = readAll(name)
-            val merged = (current + entry.snapshots).distinctBy { it.time }.sortedBy { it.time }
+            val importedRegular = entry.snapshots.filterNot { isWeeklyRecord(it.note) }
+            val importedWeekly = entry.weekly_snapshots.orEmpty() + entry.snapshots.filter { isWeeklyRecord(it.note) }
+            val merged = (current + importedRegular).distinctBy { it.time }.sortedBy { it.time }
+            val weekly = (readWeekly(name) + importedWeekly).distinctBy { it.time }.sortedBy { it.time }
             writeSplit(name, merged, System.currentTimeMillis())
-            totalClanSnapshots += merged.size
+            if (weekly.isNotEmpty()) writeWeekly(name, weekly)
+            totalClanSnapshots += merged.size + weekly.size
         }
         for (entry in playerHistories) {
             val name = validateTag(entry.player_tag, "p_")
             val current = readProfiles(name)
-            val merged = (current + entry.snapshots).distinctBy { it.time }.sortedBy { it.time }
+            val importedRegular = entry.snapshots.filterNot { isWeeklyRecord(it.note) }
+            val importedWeekly = entry.weekly_snapshots.orEmpty() + entry.snapshots.filter { isWeeklyRecord(it.note) }
+            val merged = (current + importedRegular).distinctBy { it.time }.sortedBy { it.time }
+            val weekly = (readPlainAs(weeklyFile(name), ProfileSnapshot::class.java) + importedWeekly).distinctBy { it.time }.sortedBy { it.time }
             writeProfiles(name, merged, System.currentTimeMillis())
-            totalPlayerSnapshots += merged.size
+            writePlainAny(weeklyFile(name), weekly)
+            totalPlayerSnapshots += merged.size + weekly.size
         }
         BackupSummary(
             clanHistories.size,
