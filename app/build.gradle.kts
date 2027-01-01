@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -32,11 +33,7 @@ if (isReleaseBuild) {
     }
 }
 
-val escapedClashKey = clashKey
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-    .replace("\n", "")
-    .replace("\r", "")
+val encodedClashKey = Base64.getEncoder().encodeToString(clashKey.toByteArray(Charsets.UTF_8))
 
 android {
     namespace = "com.example.clashapp"
@@ -48,7 +45,7 @@ android {
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 13
         versionName = System.getenv("VERSION_NAME") ?: "13.0"
-        buildConfigField("String", "CLASH_API_KEY", "\"$escapedClashKey\"")
+        buildConfigField("String", "CLASH_API_KEY_BASE64", "\"$encodedClashKey\"")
     }
 
     signingConfigs {
