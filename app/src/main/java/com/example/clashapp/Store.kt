@@ -1040,7 +1040,7 @@ class Store(context: Context) {
 
     fun profileSizeBytes(tag: String): Long {
         val name = pName(tag)
-        return tailFile(name).length() + archFile(name).length()
+        return tailFile(name).length() + archFile(name).length() + legacyFile(name).length() + weeklyFile(name).length()
     }
 
     fun exportProfileJson(tag: String): String =
