@@ -3,12 +3,15 @@ package com.example.clashapp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,43 +73,59 @@ fun HomeTab(vm: MainViewModel) {
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                .background(Color.Transparent).padding(3.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = false },
-                                shape = RoundedCornerShape(13.dp), color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp, textAlign = TextAlign.Center)
-                                }
+                            Box(
+                                Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(13.dp))
+                                    .background(if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .clickable { vm.homeSearchIsClan = false },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Player", color = if (!vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp)
                             }
-                            Surface(Modifier.weight(1f).height(46.dp).clickable { vm.homeSearchIsClan = true },
-                                shape = RoundedCornerShape(13.dp), color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp)
-                                }
+                            Box(
+                                Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(13.dp))
+                                    .background(if (vm.homeSearchIsClan) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .clickable { vm.homeSearchIsClan = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Clan", color = if (vm.homeSearchIsClan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.25.sp)
                             }
                         }
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                disabledContainerColor = Color.Transparent,
-                                errorContainerColor = Color.Transparent,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                            ),
-                            placeholder = { Text(if (vm.homeSearchIsClan) "Enter clan tag" else "Enter player tag") },
-                            trailingIcon = {
-                                FilledIconButton(onClick = { vm.searchFromHome() },
-                                    enabled = query.isNotBlank(), modifier = Modifier.padding(end = 4.dp)) {
-                                    AppIcon(Ico.Search, iconSize = 19.dp)
+                        Row(
+                            Modifier.fillMaxWidth().height(58.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                                .padding(start = 16.dp, end = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) {
+                                    Text(if (vm.homeSearchIsClan) "Enter clan tag" else "Enter player tag",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f))
                                 }
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = { if (vm.homeSearchIsClan) vm.clanInput = it else vm.playerInput = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary)
+                                )
                             }
-                        )
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape)
+                                    .background(if (query.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                                    .clickable(enabled = query.isNotBlank()) { vm.searchFromHome() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AppIcon(Ico.Search, iconSize = 19.dp,
+                                    tint = if (query.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
