@@ -6,7 +6,7 @@ on:
       version:
         description: "Version number, e.g. 1.1.0 or 0.1.9.8_beta6"
         required: true
-        default: "0.1.9.9_beta4"
+        default: "0.1.9.9_beta5"
 
 permissions:
   contents: write
@@ -38,12 +38,11 @@ jobs:
             exit 1
           }
 
-      - name: Install Gradle 8.11.1
-        run: |
-          set -euo pipefail
-          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o gradle.zip
-          unzip -q gradle.zip -d "$HOME"
-          echo "$HOME/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+          cache-read-only: false
+          gradle-home-cache-includes: caches
 
       - name: Decode signing key
         env:
@@ -67,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          gradle :app:compileReleaseKotlin assembleRelease --build-cache --no-daemon --stacktrace
+          gradle :app:compileReleaseKotlin assembleRelease --build-cache --parallel --no-daemon --stacktrace
 
       - name: Verify APK signature
         run: |
