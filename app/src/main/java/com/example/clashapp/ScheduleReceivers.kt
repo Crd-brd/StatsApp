@@ -16,9 +16,18 @@ class SchedAlarmReceiver : BroadcastReceiver() {
     }
 }
 
+/** Fires the periodic automatic-update wake-up and starts its data save. */
+class BackgroundWakeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        BackgroundWakeScheduler.onAlarm(context)
+    }
+}
+
 /** Sets the planned alarms again after a restart or an app update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        ScheduledSaves.sync(context, Store(context).loadSettings(), replace = false)
+        val settings = Store(context).loadSettings()
+        ScheduledSaves.sync(context, settings, replace = false)
+        BackgroundWakeScheduler.sync(context, settings, replace = false)
     }
 }
