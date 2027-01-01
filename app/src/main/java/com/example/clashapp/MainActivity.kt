@@ -56,6 +56,7 @@ private fun findActivity(ctx: Context): Activity? {
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
     val tab = vm.tab
+    val onHome = vm.onHome
     val context = LocalContext.current
     val view = LocalView.current
     var splash by rememberSaveable { mutableStateOf(true) }
@@ -81,7 +82,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     }
 
     if (splash) {
-        // the starred clan/player already starts loading in the ViewModel while this shows
+        // Startup is independent of starred profiles; Home is always the first destination.
         SplashScreen { splash = false }
         return
     }
@@ -96,10 +97,10 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = { BottomBar(tab) { vm.selectTab(it) } }
+                bottomBar = { BottomBar(if (onHome) -1 else tab) { if (it == -1) vm.showHome() else vm.selectTab(it) } }
             ) { pad ->
                 Box(Modifier.padding(pad)) {
-                    when (tab) {
+                    if (onHome) HomeTab(vm) else when (tab) {
                         0 -> PlayerTab(vm)
                         1 -> ClanTab(vm)
                         else -> SettingsTab(vm)
@@ -129,6 +130,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val items = listOf(
+        Ico.Search to "Home",
         Ico.User to "Player",
         Ico.Shield to "Clan",
         Ico.Settings to "Settings"
@@ -141,9 +143,10 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
             .height(60.dp)
     ) {
         items.forEachIndexed { i, (icon, label) ->
-            val sel = i == selected
+            val destination = i - 1
+            val sel = destination == selected
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(i) },
+                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(if (i == 0) -1 else i - 1) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
