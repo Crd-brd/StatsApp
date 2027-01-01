@@ -12,13 +12,23 @@ Clash Royale stats for your clan and your profile, on Android.
 
 [Releases page](https://github.com/Crd-brd/StatsApp/releases)
 
+## Star players and clans
+
+You can save a player or clan to your Starred list so it is easy to find again.
+
+1. Open a player profile or clan page.
+2. Tap the Star button (or choose Star from the menu).
+3. Open the Starred list to find it later.
+4. To remove it, open the same menu and choose Remove from Starred.
+
+You can also choose which starred player or clan opens when StatsApp starts.
+
 ## More
 
-- Star clans and players and open the app on your favourite
-- Pull down to refresh
+- Pull down to refresh a player or clan
 - Copy member donations and war data for spreadsheets
 - Background updates with an optional short notification
 - Export history, merge old data to save space
-- Colour themes including a white mode
+- Choose Classic, Light or Dark appearance
 
 Made with Claude Code by cardboard. Not affiliated with, endorsed or sponsored by Supercell.
