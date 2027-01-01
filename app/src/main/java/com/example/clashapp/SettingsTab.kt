@@ -61,7 +61,7 @@ private fun SettingsMain(vm: MainViewModel) {
         // ---------------- appearance ----------------
         Panel {
             PanelTitle("Appearance")
-            Muted("Pick a color theme. Classic keeps a different color set on each tab.", 11)
+            Muted("Choose Classic, Light or Dark. New installations start in Light.", 11)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(AppThemes.indices.toList()) { i ->
                     val t = AppThemes[i]
