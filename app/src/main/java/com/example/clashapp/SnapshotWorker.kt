@@ -175,6 +175,91 @@ class SnapshotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
+/** Runs a foreground data save after the periodic wake-up alarm fires. */
+class BackgroundWakeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val n = SyncNotification.build(applicationContext)
+        return if (Build.VERSION.SDK_INT >= 29) {
+            ForegroundInfo(SyncNotification.ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(SyncNotification.ID, n)
+        }
+    }
+
+    override suspend fun doWork(): Result {
+        val store = Store(applicationContext)
+        val s = store.loadSettings()
+        if (!s.bgEnabled || !s.schedNotify) return Result.success()
+
+        val stars = store.loadStars()
+        val hasClans = stars.any { it.isClan }
+        val hasPlayers = s.savePlayers && stars.any { !it.isClan }
+        if (!hasClans && !hasPlayers) return Result.success()
+
+        val begun = System.currentTimeMillis()
+        SyncNotification.show(applicationContext)
+        val failed = try {
+            val failedClans = if (hasClans) {
+                saveStarredClans(applicationContext, s, note = null, force = false, withLive = false)
+            } else false
+            saveStarredPlayers(applicationContext, s, note = null, force = false) || failedClans
+        } finally {
+            val left = 3_000L - (System.currentTimeMillis() - begun)
+            if (left > 0) delay(left)
+            SyncNotification.hide(applicationContext)
+        }
+        return if (failed && runAttemptCount < 3) Result.retry() else Result.success()
+    }
+}
+
+/** Alarm cadence is deliberately independent of the user's actual background-save interval. */
+object BackgroundWakeScheduler {
+    private const val REQUEST_CODE = 2001
+    private const val WORK_NAME = "clash_background_wake_save"
+
+    fun notificationIntervalMillis(intervalMinutes: Int): Long = when {
+        intervalMinutes <= 180 -> 3L * 60L * 60L * 1000L
+        intervalMinutes <= 720 -> 12L * 60L * 60L * 1000L
+        else -> 24L * 60L * 60L * 1000L
+    }
+
+    private fun pendingIntent(ctx: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            ctx,
+            REQUEST_CODE,
+            Intent(ctx, BackgroundWakeReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    fun sync(ctx: Context, s: Settings, replace: Boolean) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!s.bgEnabled || !s.schedNotify) {
+            am.cancel(pendingIntent(ctx))
+            WorkManager.getInstance(ctx).cancelUniqueWork(WORK_NAME)
+            return
+        }
+        if (replace) am.cancel(pendingIntent(ctx))
+        val triggerAt = System.currentTimeMillis() + notificationIntervalMillis(s.bgIntervalMinutes)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent(ctx))
+    }
+
+    /** Called by the receiver: re-arm first, then queue the actual save as foreground work. */
+    fun onAlarm(ctx: Context) {
+        val s = Store(ctx).loadSettings()
+        if (!s.bgEnabled || !s.schedNotify) return
+        sync(ctx, s, replace = true)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (s.bgWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<BackgroundWakeWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+    }
+}
+
 /** The short "Updating clan data" notification shown while a scheduled save runs (optional). */
 object SyncNotification {
     private const val CHANNEL = "sync"
