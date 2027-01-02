@@ -203,88 +203,88 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
     val fav = p.currentFavouriteCard
     val art = fav?.iconUrls?.medium
     val years = p.badges.orEmpty().firstOrNull { it.name?.lowercase()?.contains("yearsplayed") == true }
+    val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
 
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 230.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(ex.card))
-    ) {
-        // art of the most used card covers the whole container; the top and bottom are only darkened a little
-        // so the name and the trophies stay readable
-        if (art != null) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
-                alpha = 0.95f,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.45f),
-                        0.45f to Color.Black.copy(alpha = 0.10f),
-                        1f to Color.Black.copy(alpha = 0.60f)
-                    )
-                )
+    Panel(
+        Modifier.background(
+            Brush.verticalGradient(ex.card),
+            RoundedCornerShape(18.dp)
         )
-
+    ) {
         CompositionLocalProvider(LocalContentColor provides ex.onCard) {
-            Column(
-                Modifier.fillMaxWidth().padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Spacer(Modifier.height(6.dp))
-                Text(p.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(p.tag, color = ex.onCard.copy(alpha = 0.75f))
-                if (years != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .clickable { onInfo("Years played", TIP_YEARS) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (years.iconUrls?.large != null) {
-                            AsyncImage(model = years.iconUrls.large, contentDescription = null, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        p.name,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2
+                    )
+                    Text(p.tag, fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.72f))
+                    if (years != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.22f))
+                                .clickable { onInfo("Years played", TIP_YEARS) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (years.iconUrls?.large != null) {
+                                AsyncImage(
+                                    model = years.iconUrls.large,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                            }
+                            Text(
+                                if (years.level == 1) "1 year played" else "${years.level} years played",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
                         }
+                    }
+                    val sub = listOfNotNull(p.role?.let { roleLabel(it) }, p.arena?.name).joinToString("  •  ")
+                    if (sub.isNotEmpty()) {
                         Text(
-                            if (years.level == 1) "1 year played" else "${years.level} years played",
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                            sub,
+                            fontSize = 11.sp,
+                            color = ex.onCard.copy(alpha = 0.78f),
+                            maxLines = 1
                         )
                     }
                 }
-                val sub = listOfNotNull(p.role?.let { roleLabel(it) }, p.arena?.name).joinToString("  \u2022  ")
-                if (sub.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(sub, fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.85f))
+                if (art != null) {
+                    AsyncImage(
+                        model = art,
+                        contentDescription = fav?.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(76.dp)
+                    )
                 }
-                Spacer(Modifier.height(22.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(Ico.Trophy, iconSize = 30.dp, tint = ex.onCard, filled = true)
-                    Spacer(Modifier.width(8.dp))
-                    Text("${p.trophies}", fontSize = 34.sp, fontWeight = FontWeight.Black)
-                    InfoDot { onInfo("Trophies", TIP_TROPHIES) }
-                }
-                val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
-                LinearProgressIndicator(
-                    progress = { frac },
-                    modifier = Modifier.fillMaxWidth(0.7f).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = ex.onCard,
-                    trackColor = ex.onCard.copy(alpha = 0.25f)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("Best ${p.bestTrophies}", fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.8f))
             }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(Ico.Trophy, iconSize = 25.dp, tint = ex.onCard, filled = true)
+                Spacer(Modifier.width(7.dp))
+                Text("${p.trophies}", fontSize = 29.sp, fontWeight = FontWeight.Black)
+                InfoDot { onInfo("Trophies", TIP_TROPHIES) }
+                Spacer(Modifier.weight(1f))
+                Text("Best ${p.bestTrophies}", fontSize = 11.sp, color = ex.onCard.copy(alpha = 0.82f))
+            }
+            LinearProgressIndicator(
+                progress = { frac },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = ex.onCard,
+                trackColor = ex.onCard.copy(alpha = 0.22f)
+            )
         }
     }
 }
