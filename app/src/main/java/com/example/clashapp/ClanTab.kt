@@ -79,6 +79,10 @@ fun ClanTab(vm: MainViewModel) {
                     starred = starredClans,
                     onPick = { vm.openClan(it.tag) }
                 )
+            },
+            topActionsHeight = 0.dp,
+            topActions = {
+                clan?.let { ClanActionControls(it, vm) }
             }
         ) { pad ->
             PullRefresh(
@@ -118,6 +122,72 @@ fun ClanTab(vm: MainViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pinned clan actions
+
+@Composable
+private fun ClanActionControls(c: Clan, vm: MainViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val starred = vm.isStarred(c.tag, true)
+    var moreOpen by remember(c.tag) { mutableStateOf(false) }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                .background(cs.surface.copy(alpha = 0.94f))
+                .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                .clickable {
+                    vm.clanInput = c.tag
+                    vm.searchClan(force = true)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AppIcon(Ico.Refresh, iconSize = 18.dp, tint = cs.primary)
+        }
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                .background(cs.surface.copy(alpha = 0.94f))
+                .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                .clickable { vm.toggleStar(c.tag, c.name, true) },
+            contentAlignment = Alignment.Center
+        ) {
+            AppIcon(Ico.Star, iconSize = 18.dp, tint = if (starred) cs.primary else cs.onSurface.copy(alpha = 0.72f), filled = starred)
+        }
+        Box {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                    .background(cs.surface.copy(alpha = 0.94f))
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                    .clickable { moreOpen = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⋮", fontSize = 23.sp, color = cs.onSurface, fontWeight = FontWeight.Bold)
+            }
+            val menuShape = RoundedCornerShape(16.dp)
+            DropdownMenu(
+                expanded = moreOpen,
+                onDismissRequest = { moreOpen = false },
+                modifier = Modifier.widthIn(min = 176.dp).clip(menuShape)
+                    .background(cs.surface)
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), menuShape)
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(Ico.Save, iconSize = 17.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Save now")
+                        }
+                    },
+                    onClick = {
+                        moreOpen = false
+                        vm.saveSnapshotNow()
+                    }
+                )
             }
         }
     }
@@ -181,18 +251,6 @@ private fun ClanHeader(c: Clan, vm: MainViewModel) {
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StarButton(vm.isStarred(c.tag, true), Modifier.weight(1f)) {
-                vm.toggleStar(c.tag, c.name, true)
-            }
-            ActionButton("Refresh", Modifier.weight(1f), icon = Ico.Refresh) {
-                vm.clanInput = c.tag
-                vm.searchClan(force = true)
-            }
-            ActionButton("Save", Modifier.weight(1f), icon = Ico.Save, primary = true) {
-                vm.saveSnapshotNow()
-            }
-        }
     }
 }
 
