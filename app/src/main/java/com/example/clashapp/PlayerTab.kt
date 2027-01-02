@@ -1,6 +1,8 @@
 package com.example.clashapp
 
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,6 +82,12 @@ fun PlayerTab(vm: MainViewModel) {
                     starred = starred,
                     onPick = { vm.openPlayer(it.tag) }
                 )
+            },
+            topActionsHeight = 88.dp,
+            topActions = {
+                state.dataOrNull()?.let { player ->
+                    PlayerActionControls(player, vm, collapse.hidden)
+                }
             }
         ) { pad ->
             PullRefresh(
@@ -122,17 +131,6 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
     val showInfo: (String, String) -> Unit = { title, text -> info = title to text }
 
     PlayerHero(p, showInfo)
-
-    // ---------- actions ----------
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StarButton(vm.isStarred(p.tag, false), Modifier.weight(1f)) {
-            vm.toggleStar(p.tag, p.name, false)
-        }
-        ActionButton("Refresh", Modifier.weight(1f), icon = Ico.Refresh) {
-            vm.playerInput = p.tag
-            vm.searchPlayer(force = true)
-        }
-    }
 
     // ---------- clan ----------
     p.clan?.let { c ->
@@ -191,6 +189,142 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
             title = { Text(title) },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { info = null }) { Text("Got it") } }
+        )
+    }
+}
+
+// ---------------------------------------------------------------- pinned player actions
+
+@Composable
+private fun PlayerActionControls(p: Player, vm: MainViewModel, starInMoreMenu: Boolean) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val starred = vm.isStarred(p.tag, false)
+    var moreOpen by remember(p.tag) { mutableStateOf(false) }
+    var confirmUnstar by remember(p.tag) { mutableStateOf(false) }
+    var lastRefreshAt by remember(p.tag) { mutableStateOf(0L) }
+
+    val toggleStar = {
+        if (vm.isStarred(p.tag, false)) confirmUnstar = true
+        else vm.toggleStar(p.tag, p.name, false)
+    }
+    val refresh = {
+        val now = System.currentTimeMillis()
+        val remaining = 20_000L - (now - lastRefreshAt)
+        when {
+            vm.refreshing -> Unit
+            lastRefreshAt != 0L && remaining > 0L -> {
+                val seconds = (remaining + 999L) / 1_000L
+                Toast.makeText(context, "Refresh available in ${seconds}s", Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                lastRefreshAt = now
+                vm.pullRefreshPlayer()
+            }
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(cs.surface.copy(alpha = 0.94f))
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                    .clickable(onClick = refresh),
+                contentAlignment = Alignment.Center
+            ) {
+                AppIcon(Ico.Refresh, iconSize = 18.dp, tint = cs.primary)
+            }
+            Box {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(cs.surface.copy(alpha = 0.94f))
+                        .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                        .clickable { moreOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⋮", fontSize = 23.sp, color = cs.onSurface, fontWeight = FontWeight.Bold)
+                }
+                val menuShape = RoundedCornerShape(16.dp)
+                DropdownMenu(
+                    expanded = moreOpen,
+                    onDismissRequest = { moreOpen = false },
+                    modifier = Modifier
+                        .widthIn(min = 176.dp)
+                        .clip(menuShape)
+                        .background(cs.surface)
+                        .border(1.dp, cs.onSurface.copy(alpha = 0.12f), menuShape)
+                ) {
+                    if (starInMoreMenu) {
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(Ico.Star, iconSize = 17.dp, filled = starred)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(if (starred) "Remove from Starred" else "Add to Starred")
+                                }
+                            },
+                            onClick = {
+                                moreOpen = false
+                                toggleStar()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(Ico.Save, iconSize = 17.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Save now")
+                            }
+                        },
+                        onClick = {
+                            moreOpen = false
+                            vm.saveProfileNow()
+                        }
+                    )
+                }
+            }
+        }
+
+        if (!starInMoreMenu) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(cs.surface.copy(alpha = 0.94f))
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                    .clickable(onClick = toggleStar),
+                contentAlignment = Alignment.Center
+            ) {
+                AppIcon(
+                    Ico.Star,
+                    iconSize = 18.dp,
+                    tint = if (starred) cs.primary else cs.onSurface.copy(alpha = 0.72f),
+                    filled = starred
+                )
+            }
+        }
+    }
+
+    if (confirmUnstar) {
+        AlertDialog(
+            onDismissRequest = { confirmUnstar = false },
+            title = { Text("Remove from Starred?") },
+            text = { Text("Remove ${p.name} from your starred players?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnstar = false
+                    vm.toggleStar(p.tag, p.name, false)
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnstar = false }) { Text("Cancel") }
+            }
         )
     }
 }
