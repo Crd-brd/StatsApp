@@ -302,7 +302,7 @@ private fun BattleItem(v: BattleView, expanded: Boolean, onToggle: () -> Unit, o
                 )
                 val ago = v.timeMs?.let { agoText(System.currentTimeMillis() - it) } ?: ""
                 Text(
-                    "vs ${opp?.name ?: "?"}  \\u2022  ${v.me.crowns}-${opp?.crowns ?: 0}  \\u2022  $ago",
+                    "vs ${opp?.name ?: "?"}  \u2022  ${v.me.crowns}-${opp?.crowns ?: 0}  \u2022  $ago",
                     fontSize = 11.sp, color = soft, maxLines = 1
                 )
             }
