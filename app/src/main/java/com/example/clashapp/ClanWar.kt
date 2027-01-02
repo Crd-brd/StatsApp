@@ -218,13 +218,13 @@ internal fun LazyListScope.analyticsItems(
     all: List<MemberView>
 ) {
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { WarAnalytics(clan, war) } }
-    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { WarHistoryTable(vm, clan, war) } }
-    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { LeadershipAnalytics(all) } }
-    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DonationAnalytics(a) } }
-    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { ActivityAnalytics(a) } }
-    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { TrophyAnalytics(a) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { WarHistoryTable(vm, clan, war) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { LeadershipAnalytics(all) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { DonationAnalytics(a) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { ActivityAnalytics(a) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { TrophyAnalytics(a) } }
     if (hist.size >= 2) {
-        item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { HistoryTrends(hist) } }
+        item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { HistoryTrends(hist) } }
     }
     item { Spacer(Modifier.height(16.dp)) }
 }
@@ -381,13 +381,16 @@ private fun WarTable(vm: MainViewModel, clan: Clan, war: WarData) {
     }
     val maxTotal = remember(rows) { (rows.maxOfOrNull { it.total } ?: 1).coerceAtLeast(1) }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         FilterChip(selected = metric == 0, onClick = { vm.warTableMetric = 0 }, label = { Text("War fame") })
         FilterChip(selected = metric == 1, onClick = { vm.warTableMetric = 1 }, label = { Text("Decks used") })
     }
 
     // names stay fixed on the left, the weeks scroll sideways, so it fits narrow phones
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) {
         Column(Modifier.width(NAME_W)) {
             HeaderCell("Player", NAME_W, left = true)
             rows.forEach { r -> NameCell(r.name) }
@@ -541,7 +544,7 @@ private fun LeadershipAnalytics(all: List<MemberView>) {
 private fun RoleRow(a: String, b: String, c: String, d: String, e: String, f: String, header: Boolean = false) {
     val color = if (header) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val weight = if (header) FontWeight.Bold else FontWeight.Normal
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().padding(vertical = if (header) 5.dp else 3.dp)) {
         Text(a, Modifier.weight(1.5f), fontSize = 11.sp, color = color, fontWeight = weight, maxLines = 1)
         listOf(b, c, d, e, f).forEach {
             Text(
