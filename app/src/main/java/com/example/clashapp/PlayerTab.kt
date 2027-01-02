@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -418,11 +420,11 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
                             )
                         }
                     }
-                    val yearsBadgeIcon = years?.iconUrls?.large ?: years?.iconUrls?.medium ?: years?.iconUrls?.small
+                    val yearsBadgeIcon = years?.iconUrls?.large
                     if (yearsBadgeIcon != null) {
                         AsyncImage(
                             model = yearsBadgeIcon,
-                            contentDescription = "Years played badge, level ${years.level}",
+                            contentDescription = "Years played badge, level ${years?.level}",
                             modifier = Modifier
                                 .padding(top = 3.dp)
                                 .size(30.dp)
