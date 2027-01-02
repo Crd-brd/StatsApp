@@ -7,6 +7,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,17 +50,39 @@ fun Logo(markSize: Dp = 96.dp, textColor: Color = Color.White) {
     }
 }
 
-/** Very short splash (about 0.65 s). Data for the starred item loads in the background meanwhile. */
+/** Short splash with a shared shield-logo movement into the Home layout. */
 @Composable
-fun SplashScreen(onDone: () -> Unit) {
+fun SplashScreen(targetLogoBounds: Rect?, onDone: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
+    var sourceLogoBounds by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val moving = progress >= 0.86f && sourceLogoBounds != null && targetLogoBounds != null
+    val source = sourceLogoBounds
+    val target = targetLogoBounds
+    val logoX by animateDpAsState(
+        targetValue = with(density) { (if (moving) target!!.left else source?.left ?: 0f).toDp() },
+        animationSpec = tween(420), label = "logo-x"
+    )
+    val logoY by animateDpAsState(
+        targetValue = with(density) { (if (moving) target!!.top else source?.top ?: 0f).toDp() },
+        animationSpec = tween(420), label = "logo-y"
+    )
+    val logoSize by animateDpAsState(
+        targetValue = with(density) { (if (moving) target!!.width else source?.width ?: 0f).toDp() },
+        animationSpec = tween(420), label = "logo-size"
+    )
+    val movingLogoAlpha by animateFloatAsState(if (moving) 1f else 0f, tween(100), label = "moving-logo-alpha")
+    val secondaryAlpha = (1f - ((progress - 0.80f) / 0.07f).coerceIn(0f, 1f))
+    val barAlpha by animateFloatAsState(if (progress >= 1f) 0f else 1f, tween(140), label = "progress-fade")
 
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
         while (progress < 1f) {
             val now = withFrameNanos { it }
-            progress = ((now - start) / 650_000_000f).coerceAtMost(1f)
+            progress = ((now - start) / 1_400_000_000f).coerceAtMost(1f)
         }
+        // The logo movement overlaps the final part of loading; this is not an added loading delay.
+        delay(260)
         onDone()
     }
 
@@ -74,19 +105,37 @@ fun SplashScreen(onDone: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33C99A5B), Color.Transparent), center = androidx.compose.ui.geometry.Offset(520f, 980f), radius = 520f)))
         Text(
             "Made with AI, by cardboard",
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).graphicsLayer { alpha = secondaryAlpha },
             color = Color.White.copy(alpha = 0.58f),
             fontSize = 12.sp
         )
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo()
+            Box(Modifier.onGloballyPositioned { sourceLogoBounds = it.boundsInRoot() }.graphicsLayer { alpha = secondaryAlpha }) {
+                LogoMark(96.dp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("StatsApp", fontSize = 44.sp, fontWeight = FontWeight.Black, color = Color.White,
+                modifier = Modifier.graphicsLayer { alpha = secondaryAlpha })
+            Text("by cardboard", fontSize = 12.sp, letterSpacing = 3.sp, color = Cardboard,
+                modifier = Modifier.graphicsLayer { alpha = secondaryAlpha })
             Spacer(Modifier.height(30.dp))
             LinearProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.width(170.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                modifier = Modifier.width(170.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).graphicsLayer { alpha = barAlpha },
                 color = Cardboard,
                 trackColor = Cardboard.copy(alpha = 0.2f)
             )
         }
+        if (source != null && target != null) {
+            Image(
+                painter = painterResource(R.drawable.statsapp_logo),
+                contentDescription = "StatsApp logo transition",
+                modifier = Modifier.offset(x = logoX, y = logoY).size(logoSize)
+                    .graphicsLayer { alpha = movingLogoAlpha },
+                contentScale = ContentScale.Fit
+            )
+        }
+        // Keep the splash as the active touch layer until Home is revealed.
+        Box(Modifier.fillMaxSize().clickable(enabled = true) { })
     }
 }
