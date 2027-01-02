@@ -85,7 +85,7 @@ fun PlayerTab(vm: MainViewModel) {
                     onPick = { vm.openPlayer(it.tag) }
                 )
             },
-            topActionsHeight = 88.dp,
+            topActionsHeight = 0.dp,
             topActions = {
                 state.dataOrNull()?.let { player ->
                     PlayerActionControls(player, vm, collapse.hidden)
@@ -261,71 +261,17 @@ private fun PlayerActionControls(p: Player, vm: MainViewModel, starInMoreMenu: B
         }
     }
 
-    Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(cs.surface.copy(alpha = 0.94f))
-                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
-                    .clickable(onClick = refresh),
-                contentAlignment = Alignment.Center
-            ) {
-                AppIcon(Ico.Refresh, iconSize = 18.dp, tint = cs.primary)
-            }
-            Box {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(cs.surface.copy(alpha = 0.94f))
-                        .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
-                        .clickable { moreOpen = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("⋮", fontSize = 23.sp, color = cs.onSurface, fontWeight = FontWeight.Bold)
-                }
-                val menuShape = RoundedCornerShape(16.dp)
-                DropdownMenu(
-                    expanded = moreOpen,
-                    onDismissRequest = { moreOpen = false },
-                    modifier = Modifier
-                        .widthIn(min = 176.dp)
-                        .clip(menuShape)
-                        .background(cs.surface)
-                        .border(1.dp, cs.onSurface.copy(alpha = 0.12f), menuShape)
-                ) {
-                    if (starInMoreMenu) {
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AppIcon(Ico.Star, iconSize = 17.dp, filled = starred)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(if (starred) "Remove from Starred" else "Add to Starred")
-                                }
-                            },
-                            onClick = {
-                                moreOpen = false
-                                toggleStar()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AppIcon(Ico.Save, iconSize = 17.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text("Save now")
-                            }
-                        },
-                        onClick = {
-                            moreOpen = false
-                            vm.saveProfileNow()
-                        }
-                    )
-                }
-            }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(cs.surface.copy(alpha = 0.94f))
+                .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                .clickable(onClick = refresh),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIcon(Ico.Refresh, iconSize = 18.dp, tint = cs.primary)
         }
 
         if (!starInMoreMenu) {
@@ -343,6 +289,59 @@ private fun PlayerActionControls(p: Player, vm: MainViewModel, starInMoreMenu: B
                     iconSize = 18.dp,
                     tint = if (starred) cs.primary else cs.onSurface.copy(alpha = 0.72f),
                     filled = starred
+                )
+            }
+        }
+
+        Box {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(cs.surface.copy(alpha = 0.94f))
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                    .clickable { moreOpen = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⋮", fontSize = 23.sp, color = cs.onSurface, fontWeight = FontWeight.Bold)
+            }
+            val menuShape = RoundedCornerShape(16.dp)
+            DropdownMenu(
+                expanded = moreOpen,
+                onDismissRequest = { moreOpen = false },
+                modifier = Modifier
+                    .widthIn(min = 176.dp)
+                    .clip(menuShape)
+                    .background(cs.surface)
+                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), menuShape)
+            ) {
+                if (starInMoreMenu) {
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(Ico.Star, iconSize = 17.dp, filled = starred)
+                                Spacer(Modifier.width(10.dp))
+                                Text(if (starred) "Remove from Starred" else "Add to Starred")
+                            }
+                        },
+                        onClick = {
+                            moreOpen = false
+                            toggleStar()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(Ico.Save, iconSize = 17.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Save now")
+                        }
+                    },
+                    onClick = {
+                        moreOpen = false
+                        vm.saveProfileNow()
+                    }
                 )
             }
         }
