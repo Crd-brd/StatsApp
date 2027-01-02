@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -223,7 +224,7 @@ fun HBar(label: String, value: Int, max: Int) {
     }
 }
 
-/** Dropdown listing starred ids. Renders nothing when the list is empty. */
+/** Dropdown listing starred profiles, using the app's restrained rounded menu style. */
 @Composable
 fun StarDropdown(items: List<Star>, compact: Boolean = false, onPick: (Star) -> Unit) {
     if (items.isNotEmpty()) {
@@ -239,16 +240,65 @@ fun StarDropdown(items: List<Star>, compact: Boolean = false, onPick: (Star) -> 
                 Spacer(Modifier.width(2.dp))
                 AppIcon(Ico.ChevronDown, iconSize = 16.dp)
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                items.forEach { s ->
-                    DropdownMenuItem(
-                        text = { Text(s.name + "  " + s.tag) },
-                        onClick = {
-                            open = false
-                            onPick(s)
-                        }
-                    )
+            StarredProfilesMenu(
+                items = items,
+                expanded = open,
+                onDismissRequest = { open = false },
+                onPick = {
+                    open = false
+                    onPick(it)
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StarredProfilesMenu(
+    items: List<Star>,
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onPick: (Star) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = Modifier
+            .widthIn(min = 220.dp)
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.onSurface.copy(alpha = 0.12f), shape)
+    ) {
+        if (items.isEmpty()) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        "No starred profiles yet",
+                        color = cs.onSurface.copy(alpha = 0.62f),
+                        fontSize = 13.sp
+                    )
+                },
+                onClick = onDismissRequest,
+                enabled = false
+            )
+        } else {
+            items.forEach { profile ->
+                DropdownMenuItem(
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(profile.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                profile.tag,
+                                fontSize = 11.sp,
+                                color = cs.onSurface.copy(alpha = 0.58f),
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    onClick = { onPick(profile) }
+                )
             }
         }
     }
@@ -464,7 +514,7 @@ fun CenteredSearch(
     }
 }
 
-/** Small search bar shown on top once results are showing. */
+/** Compact search field with the starred selector integrated into its trailing section. */
 @Composable
 fun CompactSearch(
     hint: String,
@@ -474,13 +524,99 @@ fun CompactSearch(
     starred: List<Star>,
     onPick: (Star) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    var focused by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .height(46.dp)
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.onSurface.copy(alpha = 0.14f), shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PillSearch(value, onValue, hint, onGo, Modifier.weight(1f), height = 46.dp)
-        StarDropdown(starred, compact = true, onPick = onPick)
+        Row(
+            Modifier.weight(4f).fillMaxHeight().padding(start = 15.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValue,
+                singleLine = true,
+                textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onGo() }),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                hint,
+                                fontSize = 14.sp,
+                                color = cs.onSurface.copy(alpha = 0.5f),
+                                maxLines = 1
+                            )
+                        }
+                        inner()
+                    }
+                }
+            )
+            if (value.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .clickable { onValue("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("×", fontSize = 20.sp, color = cs.onSurface.copy(alpha = 0.62f))
+                }
+            }
+        }
+
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(24.dp)
+                .background(cs.onSurface.copy(alpha = 0.16f))
+        )
+
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable {
+                        if (focused) onGo() else menuOpen = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (focused) {
+                    AppIcon(Ico.Search, iconSize = 19.dp, tint = cs.primary)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        AppIcon(Ico.Star, iconSize = 17.dp, tint = cs.primary, filled = true)
+                        AppIcon(Ico.ChevronDown, iconSize = 14.dp, tint = cs.onSurface.copy(alpha = 0.72f))
+                    }
+                }
+            }
+            StarredProfilesMenu(
+                items = starred,
+                expanded = menuOpen && !focused,
+                onDismissRequest = { menuOpen = false },
+                onPick = {
+                    menuOpen = false
+                    onPick(it)
+                }
+            )
+        }
     }
 }
 
