@@ -36,7 +36,6 @@ fun HomeTab(vm: MainViewModel) {
         clanState.dataOrNull()?.let { vm.recordRecent(it.tag, it.name, true) }
     }
 
-    var showAllRecent by remember { mutableStateOf(false) }
     var expandedPanel by remember { mutableStateOf<String?>(null) }
     val entries = vm.stars.filter { it.isClan == vm.homeSearchIsClan }
     val recent = vm.recentProfiles.filter { it.isClan == vm.homeSearchIsClan }
@@ -60,10 +59,10 @@ fun HomeTab(vm: MainViewModel) {
                 Image(
                     painter = painterResource(id = R.drawable.statsapp_logo),
                     contentDescription = "StatsApp",
-                    modifier = Modifier.size(173.dp),
+                    modifier = Modifier.size(173.dp).offset(y = (-18).dp),
                     contentScale = ContentScale.Fit
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(42.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -139,7 +138,7 @@ fun HomeTab(vm: MainViewModel) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
+                        if (entries.isNotEmpty()) Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
                             shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(Ico.Star, iconSize = 19.dp, tint = accent)
@@ -167,11 +166,8 @@ fun HomeTab(vm: MainViewModel) {
                         Box(Modifier.weight(1f)) {
                             if (expandedPanel == "starred") {
                                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                                        if (entries.isEmpty()) {
-                                            Text(if (vm.homeSearchIsClan) "No starred clans yet." else "No starred players yet.",
-                                                Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                                        } else entries.forEachIndexed { index, entry ->
+                                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                                        entries.forEachIndexed { index, entry ->
                                             Row(Modifier.fillMaxWidth().clickable { if (entry.isClan) vm.openClan(entry.tag) else vm.openPlayer(entry.tag) }
                                                 .padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 AppIcon(if (entry.isClan) Ico.Shield else Ico.User, iconSize = 17.dp, tint = accent)
@@ -190,8 +186,8 @@ fun HomeTab(vm: MainViewModel) {
                         Box(Modifier.weight(1f)) {
                             if (expandedPanel == "recent") {
                                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                                    Column {
-                                        recent.take(2).forEachIndexed { index, item ->
+                                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                                        recent.forEachIndexed { index, item ->
                                             TextButton(onClick = { if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
                                                 Column(Modifier.fillMaxWidth()) {
@@ -199,10 +195,7 @@ fun HomeTab(vm: MainViewModel) {
                                                     Text(item.tag, maxLines = 1, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                             }
-                                            if (index == 0 && recent.size > 1) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                                        }
-                                        if (recent.size > 2) TextButton(onClick = { showAllRecent = true }, modifier = Modifier.align(Alignment.End)) {
-                                            Text("More", fontSize = 11.sp)
+                                            if (index != recent.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                                         }
                                     }
                                 }
@@ -214,24 +207,5 @@ fun HomeTab(vm: MainViewModel) {
             }
         }
 
-        if (showAllRecent) {
-            AlertDialog(
-                onDismissRequest = { showAllRecent = false },
-                title = { Text(if (vm.homeSearchIsClan) "Recent clans" else "Recent players") },
-                text = {
-                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        recent.forEach { item ->
-                            TextButton(onClick = { showAllRecent = false; if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) }) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(item.name, fontWeight = FontWeight.SemiBold)
-                                    Text(item.tag, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showAllRecent = false }) { Text("Close") } }
-            )
-        }
     }
 }
