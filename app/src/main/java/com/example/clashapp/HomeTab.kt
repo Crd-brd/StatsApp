@@ -62,7 +62,7 @@ fun HomeTab(vm: MainViewModel) {
                     modifier = Modifier.size(173.dp).offset(y = (-18).dp),
                     contentScale = ContentScale.Fit
                 )
-                Spacer(Modifier.height(42.dp))
+                Spacer(Modifier.height(24.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -137,8 +137,8 @@ fun HomeTab(vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        if (entries.isNotEmpty()) Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
+                    if (entries.isNotEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "starred") null else "starred" },
                             shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(Ico.Star, iconSize = 19.dp, tint = accent)
@@ -147,8 +147,7 @@ fun HomeTab(vm: MainViewModel) {
                             }
                         }
                     }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        if (recent.isNotEmpty()) {
+                    if (recent.isNotEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                             Surface(Modifier.fillMaxWidth().height(48.dp).clickable { expandedPanel = if (expandedPanel == "recent") null else "recent" },
                                 shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)) {
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -168,8 +167,10 @@ fun HomeTab(vm: MainViewModel) {
                                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
                                     Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                                         entries.forEachIndexed { index, entry ->
-                                            Row(Modifier.fillMaxWidth().clickable { if (entry.isClan) vm.openClan(entry.tag) else vm.openPlayer(entry.tag) }
-                                                .padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Row(Modifier.fillMaxWidth().clickable {
+                                                expandedPanel = null
+                                                if (entry.isClan) vm.openClan(entry.tag) else vm.openPlayer(entry.tag)
+                                            }.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 AppIcon(if (entry.isClan) Ico.Shield else Ico.User, iconSize = 17.dp, tint = accent)
                                                 Spacer(Modifier.width(8.dp))
                                                 Column(Modifier.weight(1f)) {
@@ -188,7 +189,10 @@ fun HomeTab(vm: MainViewModel) {
                                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
                                     Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                                         recent.forEachIndexed { index, item ->
-                                            TextButton(onClick = { if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag) },
+                                            TextButton(onClick = {
+                                                expandedPanel = null
+                                                if (item.isClan) vm.openClan(item.tag) else vm.openPlayer(item.tag)
+                                            },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
                                                 Column(Modifier.fillMaxWidth()) {
                                                     Text(item.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Medium)
