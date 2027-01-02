@@ -148,9 +148,21 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
                     AsyncImage(model = badge, contentDescription = c.name, modifier = Modifier.size(40.dp))
                     Spacer(Modifier.width(10.dp))
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Muted("Clan", 11)
                     Text(c.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
+                    p.role?.let { role ->
+                        val label = roleLabel(role)
+                        if (label.isNotBlank()) {
+                            Text(
+                                label,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -357,9 +369,10 @@ private fun PlayerActionControls(p: Player, vm: MainViewModel, starInMoreMenu: B
 @Composable
 private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
     val ex = LocalExtras.current
-    val fav = p.currentFavouriteCard
-    val art = fav?.iconUrls?.medium
     val years = p.badges.orEmpty().firstOrNull { it.name?.lowercase()?.contains("yearsplayed") == true }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var tagMenuOpen by remember(p.tag) { mutableStateOf(false) }
     val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
 
     Column(
@@ -383,51 +396,48 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
                         fontWeight = FontWeight.Bold,
                         maxLines = 2
                     )
-                    Text(p.tag, fontSize = 12.sp, color = ex.onCard.copy(alpha = 0.72f))
-                    if (years != null) {
-                        Spacer(Modifier.height(3.dp))
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.22f))
-                                .clickable { onInfo("Years played", TIP_YEARS) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Box {
+                        Text(
+                            p.tag,
+                            fontSize = 12.sp,
+                            color = ex.onCard.copy(alpha = 0.78f),
+                            modifier = Modifier.clickable { tagMenuOpen = true }
+                        )
+                        DropdownMenu(
+                            expanded = tagMenuOpen,
+                            onDismissRequest = { tagMenuOpen = false },
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
                         ) {
-                            if (years.iconUrls?.large != null) {
-                                AsyncImage(
-                                    model = years.iconUrls.large,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                            }
-                            Text(
-                                if (years.level == 1) "1 year played" else "${years.level} years played",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                            DropdownMenuItem(
+                                text = { Text("Copy player tag") },
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(p.tag))
+                                    tagMenuOpen = false
+                                    Toast.makeText(context, "Player tag copied", Toast.LENGTH_SHORT).show()
+                                }
                             )
                         }
                     }
-                    val sub = listOfNotNull(p.role?.let { roleLabel(it) }, p.arena?.name).joinToString("  •  ")
-                    if (sub.isNotEmpty()) {
+                    if (years != null && years.iconUrls?.large != null) {
+                        AsyncImage(
+                            model = years.iconUrls.large,
+                            contentDescription = "Years played badge, level ${years.level}",
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .size(30.dp)
+                                .clickable { onInfo("Years played", TIP_YEARS) }
+                        )
+                    }
+                    p.arena?.name?.let { arena ->
                         Text(
-                            sub,
+                            arena,
                             fontSize = 11.sp,
                             color = ex.onCard.copy(alpha = 0.78f),
                             maxLines = 1
                         )
                     }
                 }
-                if (art != null) {
-                    AsyncImage(
-                        model = art,
-                        contentDescription = fav?.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(76.dp)
-                    )
-                }
+
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
