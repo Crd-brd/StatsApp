@@ -678,7 +678,7 @@ fun SearchScaffold(
             }
         }
 
-        if (topActions != null && topActionsHeight > 0.dp) {
+        if (topActions != null) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
