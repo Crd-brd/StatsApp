@@ -103,15 +103,13 @@ fun SplashScreen(
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // Everything except the travelling mark dissolves into the already-prepared Home screen.
+    // Keep the animation layer at the full-window origin: logo bounds are measured in root
+    // coordinates, so applying them inside an inset-padded parent causes an end-of-flight jump.
+    Box(Modifier.fillMaxSize()) {
+        // Keep splash content in the same safe area as before, while the travelling logo uses root coordinates.
         Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = 1f - transitionFraction }
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .graphicsLayer { alpha = 1f - transitionFraction }
                 .background(
                     Brush.radialGradient(
                         colors = listOf(Color(0xFF173B72), SplashBg),
