@@ -277,30 +277,32 @@ private fun BattleItem(v: BattleView, expanded: Boolean, onToggle: () -> Unit, o
         Outcome.LOSS -> "L"
         Outcome.DRAW -> "D"
     }
+    val cardShape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), cardShape),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(10.dp),
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(28.dp).clip(CircleShape).background(color.copy(alpha = 0.2f)).border(1.dp, color, CircleShape),
+                Modifier.size(30.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.85f), CircleShape),
                 contentAlignment = Alignment.Center
             ) { Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Black, color = color) }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     prettyMode(v.battle.gameMode?.name ?: v.battle.type),
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                 )
                 val ago = v.timeMs?.let { agoText(System.currentTimeMillis() - it) } ?: ""
                 Text(
-                    "vs ${opp?.name ?: "?"}  \u2022  ${v.me.crowns}-${opp?.crowns ?: 0}  \u2022  $ago",
+                    "vs ${opp?.name ?: "?"}  \\u2022  ${v.me.crowns}-${opp?.crowns ?: 0}  \\u2022  $ago",
                     fontSize = 11.sp, color = soft, maxLines = 1
                 )
             }
@@ -311,7 +313,7 @@ private fun BattleItem(v: BattleView, expanded: Boolean, onToggle: () -> Unit, o
                     color = if (tc > 0) GREEN else RED, fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(7.dp))
             AppIcon(if (expanded) Ico.ChevronUp else Ico.ChevronDown, iconSize = 18.dp, tint = soft)
         }
         if (expanded) {
@@ -344,7 +346,8 @@ private fun BattleDetail(v: BattleView, onOpenPlayer: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, cs.primary.copy(alpha = 0.4f), shape)
+            .background(cs.surfaceVariant.copy(alpha = 0.32f))
+            .border(1.dp, cs.onSurface.copy(alpha = 0.12f), shape)
     ) {
         Box(Modifier.fillMaxWidth().padding(12.dp)) {
             Column(
