@@ -462,6 +462,7 @@ private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) 
             onInfo = { onInfo("Player details", TIP_DETAILS) }
         )
         if (open) {
+            PanelHeader("Player records")
             val tiles = listOf(
                 Triple("3-crown wins", "${p.threeCrownWins}", TIP_3CROWN),
                 Triple("War day wins (old)", "${p.warDayWins}", TIP_WARDAY),
@@ -476,11 +477,18 @@ private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) 
                 }
             }
 
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             PanelHeader("Clan activity") { onInfo("Clan activity", TIP_ACTIVITY) }
-            InfoRow("Donated this week", "${p.donations}")
-            InfoRow("Received this week", "${p.donationsReceived}")
-            InfoRow("Total donated", "${p.totalDonations}")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("Donated this week", "${p.donations}", Modifier.weight(1f)) {
+                    onInfo("Clan activity", TIP_ACTIVITY)
+                }
+                StatTile("Received this week", "${p.donationsReceived}", Modifier.weight(1f)) {
+                    onInfo("Clan activity", TIP_ACTIVITY)
+                }
+            }
+            InfoRow("Total donated (all-time)", "${p.totalDonations}")
+            Muted("Weekly donation counts reset each donation week.", 10)
             val fav = p.currentFavouriteCard
             if (fav?.name != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -507,16 +515,25 @@ private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) 
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, onInfo: () -> Unit) {
     Column(
         modifier
+            .heightIn(min = 78.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .clickable(onClick = onInfo)
-            .padding(14.dp)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                value,
+                modifier = Modifier.weight(1f),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
             AppIcon(Ico.Info, iconSize = 14.dp, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
         }
-        Muted(label, 12)
+        Muted(label, 11)
     }
 }
 
