@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +74,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val view = LocalView.current
     var splash by rememberSaveable { mutableStateOf(true) }
+    var homeLogoBounds by remember { mutableStateOf<Rect?>(null) }
+    val appAlpha by animateFloatAsState(if (splash) 0f else 1f, animationSpec = tween(260), label = "home-reveal")
     val theme = themeById(vm.settings.theme)
 
     LaunchedEffect(vm.toast) {
@@ -90,11 +96,6 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         }
     }
 
-    if (splash) {
-        SplashScreen { splash = false }
-        return
-    }
-
     BackHandler(enabled = true) {
         if (!vm.goBack()) vm.showExit = true
     }
@@ -102,6 +103,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     CompositionLocalProvider(LocalExtras provides theme.extras(tab)) {
         MaterialTheme(colorScheme = theme.scheme(tab)) {
             Scaffold(
+                modifier = Modifier.graphicsLayer { alpha = appAlpha },
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
@@ -121,7 +123,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                     ) { destination ->
                         val (home, selectedTab) = destination
                         if (home) {
-                            HomeTab(vm)
+                            HomeTab(vm, logoVisible = !splash, onLogoBounds = { homeLogoBounds = it })
                         } else {
                             when (selectedTab) {
                                 0 -> PlayerTab(vm)
@@ -131,6 +133,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         }
                     }
                 }
+            }
+            if (splash) {
+                SplashScreen(targetLogoBounds = homeLogoBounds) { splash = false }
             }
             if (vm.showExit) {
                 ExitConfirmation(
