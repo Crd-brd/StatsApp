@@ -24,9 +24,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
-fun HomeTab(vm: MainViewModel) {
+fun HomeTab(
+    vm: MainViewModel,
+    logoVisible: Boolean = true,
+    onLogoBounds: ((Rect) -> Unit)? = null
+) {
     val playerState by vm.player.collectAsState()
     val clanState by vm.clan.collectAsState()
     LaunchedEffect(playerState) {
@@ -59,7 +67,9 @@ fun HomeTab(vm: MainViewModel) {
                 Image(
                     painter = painterResource(id = R.drawable.statsapp_logo),
                     contentDescription = "StatsApp",
-                    modifier = Modifier.size(173.dp).offset(y = (-18).dp),
+                    modifier = Modifier.size(173.dp).offset(y = (-18).dp)
+                        .onGloballyPositioned { onLogoBounds?.invoke(it.boundsInRoot()) }
+                        .graphicsLayer { alpha = if (logoVisible) 1f else 0f },
                     contentScale = ContentScale.Fit
                 )
                 Spacer(Modifier.height(24.dp))
