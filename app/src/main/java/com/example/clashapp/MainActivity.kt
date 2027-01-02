@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
@@ -75,8 +76,13 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val view = LocalView.current
     var splash by rememberSaveable { mutableStateOf(true) }
+    var homeRevealing by remember { mutableStateOf(false) }
     var homeLogoBounds by remember { mutableStateOf<Rect?>(null) }
-    val appAlpha by animateFloatAsState(if (splash) 0f else 1f, animationSpec = tween(260), label = "home-reveal")
+    val appAlpha by animateFloatAsState(
+        if (homeRevealing || !splash) 1f else 0f,
+        animationSpec = tween(560, easing = FastOutSlowInEasing),
+        label = "home-reveal"
+    )
     val theme = themeById(vm.settings.theme)
 
     LaunchedEffect(vm.toast) {
@@ -136,7 +142,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 }
             }
             if (splash) {
-                SplashScreen(targetLogoBounds = homeLogoBounds) { splash = false }
+                SplashScreen(
+                    targetLogoBounds = homeLogoBounds,
+                    onTransitionStart = { homeRevealing = true },
+                    onDone = { splash = false }
+                )
             }
             if (vm.showExit) {
                 ExitConfirmation(
