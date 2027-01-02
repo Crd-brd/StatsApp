@@ -156,7 +156,6 @@ fun HomeTab(vm: MainViewModel) {
                                     AppIcon(if (expandedPanel == "recent") Ico.ChevronUp else Ico.ChevronDown, iconSize = 13.dp)
                                 }
                             }
-                        }
                     }
                 }
                 if (expandedPanel != null) {
