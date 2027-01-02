@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -546,30 +547,63 @@ private fun opponentCells(faced: List<CardStat>, total: Int): List<CardCellData>
 
 @Composable
 private fun CardCell(c: CardCellData, modifier: Modifier) {
-    val soft = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    val cs = MaterialTheme.colorScheme
+    val soft = cs.onSurface.copy(alpha = 0.68f)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-            .padding(8.dp),
+            .heightIn(min = 82.dp)
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.onSurface.copy(alpha = 0.10f), shape)
+            .padding(horizontal = 9.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(model = c.icon, contentDescription = c.name, modifier = Modifier.width(34.dp).aspectRatio(0.85f))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(c.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(
+            model = c.icon,
+            contentDescription = c.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .width(40.dp)
+                .aspectRatio(0.82f)
+                .clip(RoundedCornerShape(7.dp))
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                c.name,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                lineHeight = 14.sp
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (c.topRight != null) {
-                    Text(c.topRight, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        c.topRight,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        maxLines = 1
+                    )
                 }
                 if (c.pct >= 0) {
                     Text(
                         "${c.pct}%" + if (c.record != null) "  ${c.record}" else "",
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (c.pct >= 50) GREEN else RED, maxLines = 1
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (c.pct >= 50) GREEN else RED,
+                        maxLines = 1
                     )
                 }
             }
-            Text(c.detail, fontSize = 10.sp, color = soft, maxLines = 2)
+            Text(c.detail, fontSize = 10.sp, color = soft, maxLines = 2, lineHeight = 12.sp)
         }
     }
 }
@@ -584,14 +618,24 @@ private fun CardPairRow(pair: List<CardCellData>) {
 
 @Composable
 private fun CardControls(vm: MainViewModel) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = vm.cardsTab == 0, onClick = { vm.cardsTab = 0 }, label = { Text("My cards") })
-        FilterChip(selected = vm.cardsTab == 1, onClick = { vm.cardsTab = 1 }, label = { Text("Opponents' cards") })
-    }
-    if (vm.cardsTab == 0) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Most used", "Win rate", "Level").forEachIndexed { i, t ->
-                FilterChip(selected = vm.cardsSort == i, onClick = { vm.cardsSort = i }, label = { Text(t) })
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = vm.cardsTab == 0, onClick = { vm.cardsTab = 0 }, label = { Text("My cards") })
+            FilterChip(selected = vm.cardsTab == 1, onClick = { vm.cardsTab = 1 }, label = { Text("Opponents' cards") })
+        }
+        if (vm.cardsTab == 0) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Muted("Sort by", 10)
+                listOf("Most used", "Win rate", "Level").forEachIndexed { i, t ->
+                    FilterChip(selected = vm.cardsSort == i, onClick = { vm.cardsSort = i }, label = { Text(t) })
+                }
             }
         }
     }
