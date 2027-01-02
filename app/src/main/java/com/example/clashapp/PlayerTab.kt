@@ -504,15 +504,25 @@ private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) 
             Muted("Weekly donation counts reset each donation week.", 10)
             val fav = p.currentFavouriteCard
             if (fav?.name != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val favShape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(favShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), favShape)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     AsyncImage(
                         model = fav.iconUrls?.medium, contentDescription = fav.name,
-                        modifier = Modifier.size(36.dp)
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(38.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Muted("Favourite card (most used)", 11)
-                        Text(fav.name, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Muted("Favourite card (most used)", 10)
+                        Text(fav.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                     InfoDot { onInfo("Favourite card", TIP_FAVOURITE) }
                 }
@@ -526,11 +536,14 @@ private fun DetailsPanel(p: Player, vm: MainViewModel, onInfo: (String, String) 
 
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, onInfo: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier
             .heightIn(min = 78.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.onSurface.copy(alpha = 0.10f), shape)
             .clickable(onClick = onInfo)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
