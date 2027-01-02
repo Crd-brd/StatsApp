@@ -62,13 +62,15 @@ fun WarDetailsSection(p: Player, vm: MainViewModel) {
     val open = vm.warDetailsOpen
     LaunchedEffect(open, p.tag) { if (open) vm.loadPlayerWar() }
 
+    val warShape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .clip(warShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), warShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         CollapseHeader(
             title = "War details",
@@ -750,7 +752,10 @@ fun ProfileHistoryPanel(p: Player, vm: MainViewModel, onInfo: (String, String) -
 
             val series = remember(hist, vm.profileMetric) { profileSeries(hist, vm.profileMetric).takeLast(12) }
             if (hist.size >= 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("Trophies", "Wins", "Total donated").forEachIndexed { i, t ->
                         FilterChip(selected = vm.profileMetric == i, onClick = { vm.profileMetric = i }, label = { Text(t) })
                     }
@@ -860,23 +865,36 @@ fun ProfileHistoryPage(p: Player, vm: MainViewModel, pad: PaddingValues) {
         if (weekly.isNotEmpty()) {
             item { Text("Weekly records (kept permanently)", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             items(weekly.asReversed(), key = { "weekly-${it.time}" }) { sn ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(sn.note ?: "Weekly record", fontWeight = FontWeight.SemiBold)
+                val weeklyShape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(weeklyShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), weeklyShape)
+                        .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(sn.note ?: "Weekly record", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Muted(fmtDate(sn.time), 11)
                     }
-                    TextButton(onClick = { vm.deleteWeeklyProfileSnapshot(sn.time) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { vm.deleteWeeklyProfileSnapshot(sn.time) }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
         if (hist.isEmpty() && weekly.isEmpty()) item { Muted("Nothing saved for this player yet. Use Save now in the Profile history section.") }
         itemsIndexed(hist.asReversed()) { _, sn ->
             val open = vm.expandedProfileSnap == sn.time
+            val snapshotShape = RoundedCornerShape(16.dp)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(snapshotShape)
                     .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), snapshotShape)
             ) {
                 Row(
                     Modifier
