@@ -57,7 +57,7 @@ fun SplashScreen(targetLogoBounds: Rect?, onDone: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var sourceLogoBounds by remember { mutableStateOf<Rect?>(null) }
     val density = LocalDensity.current
-    val moving = progress >= 0.86f && sourceLogoBounds != null && targetLogoBounds != null
+    val moving = progress >= 0.90f && sourceLogoBounds != null && targetLogoBounds != null
     val source = sourceLogoBounds
     val target = targetLogoBounds
     val logoX by animateDpAsState(
@@ -83,7 +83,7 @@ fun SplashScreen(targetLogoBounds: Rect?, onDone: () -> Unit) {
             progress = ((now - start) / 1_400_000_000f).coerceAtMost(1f)
         }
         // The logo movement overlaps the final part of loading; this is not an added loading delay.
-        delay(260)
+        delay(320)
         onDone()
     }
 
