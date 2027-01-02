@@ -127,43 +127,61 @@ fun ClanTab(vm: MainViewModel) {
 
 @Composable
 private fun ClanHeader(c: Clan, vm: MainViewModel) {
-    Column {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    var descriptionExpanded by remember(c.tag) { mutableStateOf(false) }
+    val description = c.description?.trim().orEmpty()
+    val hasDescription = description.isNotEmpty()
+    val cs = MaterialTheme.colorScheme
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(cs.surface)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val badge = c.badgeUrls?.large ?: c.badgeUrls?.medium ?: c.badgeUrls?.small
             if (badge != null) {
-                AsyncImage(model = badge, contentDescription = c.name, modifier = Modifier.size(72.dp))
+                AsyncImage(model = badge, contentDescription = c.name, modifier = Modifier.size(58.dp))
             } else {
                 Box(
-                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primary),
+                    Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(cs.primary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        c.name.take(1).uppercase(), fontSize = 34.sp, fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
+                    Text(c.name.take(1).uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Black, color = cs.onPrimary)
                 }
             }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(c.tag, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
-                Text(
-                    listOfNotNull(c.location?.name, c.type?.let { "Join: $it" }).joinToString("  \u2022  "),
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary
-                )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(c.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text(c.tag, fontSize = 12.sp, color = cs.onSurface.copy(alpha = 0.62f), maxLines = 1)
+                val metadata = listOfNotNull(c.location?.name, c.type?.let { "Join: $it" }).joinToString("  •  ")
+                if (metadata.isNotBlank()) {
+                    Text(metadata, fontSize = 11.sp, color = cs.secondary, maxLines = 2)
+                }
             }
         }
-        if (!c.description.isNullOrBlank()) {
-            Text(
-                c.description, Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-            )
+
+        if (hasDescription) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    description,
+                    color = cs.onSurface.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3
+                )
+                if (description.length > 130) {
+                    TextButton(
+                        onClick = { descriptionExpanded = !descriptionExpanded },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                    ) {
+                        Text(if (descriptionExpanded) "Read less" else "Read more", fontSize = 12.sp)
+                    }
+                }
+            }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             StarButton(vm.isStarred(c.tag, true), Modifier.weight(1f)) {
                 vm.toggleStar(c.tag, c.name, true)
             }
@@ -180,26 +198,34 @@ private fun ClanHeader(c: Clan, vm: MainViewModel) {
 
 @Composable
 private fun ClanStats(c: Clan) {
+    val cs = MaterialTheme.colorScheme
     val stats = listOf(
-        "Score" to "${c.clanScore}",
+        "Clan score" to "${c.clanScore}",
         "War trophies" to "${c.clanWarTrophies}",
-        "Donations/wk" to "${c.donationsPerWeek}",
-        "Required" to "${c.requiredTrophies}"
+        "Donations / week" to "${c.donationsPerWeek}",
+        "Required trophies" to "${c.requiredTrophies}"
     )
-    Row(
-        Modifier.fillMaxWidth().padding(16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(cs.surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        stats.forEach { (label, value) ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    value, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        PanelTitle("Clan statistics")
+        stats.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, value) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                            .background(cs.onSurface.copy(alpha = 0.055f))
+                            .padding(horizontal = 11.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cs.secondary, maxLines = 1)
+                        Text(label, fontSize = 11.sp, color = cs.onSurface.copy(alpha = 0.68f), maxLines = 2)
+                    }
+                }
             }
         }
     }
