@@ -679,10 +679,11 @@ fun SearchScaffold(
         }
 
         if (topActions != null) {
+            val searchVisible = (1f + state.offset / state.maxPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = statusDp + barHeight + 4.dp, end = 14.dp)
+                    .padding(top = statusDp + barHeight * searchVisible + 12.dp, end = 14.dp)
             ) {
                 topActions()
             }
