@@ -132,8 +132,7 @@ fun SplashScreen(
                 fontSize = 12.sp
             )
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.onGloballyPositioned { sourceLogoBounds = it.boundsInRoot() }
-                    .graphicsLayer { alpha = 1f - transitionFraction }) {
+                Box(Modifier.onGloballyPositioned { sourceLogoBounds = it.boundsInRoot() }) {
                     LogoMark(96.dp)
                 }
                 Spacer(Modifier.height(14.dp))
