@@ -44,7 +44,7 @@ private fun LiveRaceCard(
     onOpenClan: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
-    Column(Modifier.padding(16.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -71,10 +71,10 @@ private fun LiveBody(r: CurrentRace, clanTag: String, onOpenClan: (String) -> Un
     val rank = clans.indexOfFirst { it.tag.equals(clanTag, ignoreCase = true) } + 1
 
     Muted(periodLabel(r.periodType, r.periodIndex) + "  \u2022  Week ${r.sectionIndex + 1}")
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        BigStat("Fame", "${mine?.fame ?: 0}")
-        BigStat("Rank", if (rank > 0) "#$rank" else "-")
-        BigStat("Repairs", "${mine?.repairPoints ?: 0}")
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigStat("Fame", "${mine?.fame ?: 0}", Modifier.weight(1f))
+        BigStat("Rank", if (rank > 0) "#$rank" else "-", Modifier.weight(1f))
+        BigStat("Repairs", "${mine?.repairPoints ?: 0}", Modifier.weight(1f))
     }
 
     if (clans.isNotEmpty()) {
@@ -84,10 +84,10 @@ private fun LiveBody(r: CurrentRace, clanTag: String, onOpenClan: (String) -> Un
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.025f))
                     .clickable(enabled = !isMine && c.tag != null) { c.tag?.let(onOpenClan) }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -123,9 +123,16 @@ private fun LiveBody(r: CurrentRace, clanTag: String, onOpenClan: (String) -> Un
 }
 
 @Composable
-private fun BigStat(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+private fun BigStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f))
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
         Muted(label, 11)
     }
 }
@@ -137,7 +144,7 @@ private fun LiveParticipants(live: Load<CurrentRace>) {
         .filter { it.fame > 0 || it.decksUsed > 0 }
         .sortedByDescending { it.fame }
     if (parts.isEmpty()) return
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Panel {
             PanelTitle("Contributors this week (${parts.size})")
             parts.forEachIndexed { i, p ->
@@ -160,14 +167,14 @@ private fun LiveParticipants(live: Load<CurrentRace>) {
 
 @Composable
 private fun PastWars(war: WarData?) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Panel {
             PanelTitle("Past wars")
             if (war == null || war.weeks.isEmpty()) {
                 Muted("War history is not available for this clan.")
             } else {
                 war.weeks.forEach { w ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(34.dp)) { RankBadge(w.rank) }
                         Column(Modifier.weight(1f)) {
                             Text("Season ${w.season}  \u2022  Week ${w.section + 1}", fontSize = 13.sp)
@@ -210,7 +217,7 @@ internal fun LazyListScope.analyticsItems(
     hist: List<Snapshot>,
     all: List<MemberView>
 ) {
-    item { Column(Modifier.padding(16.dp)) { WarAnalytics(clan, war) } }
+    item { Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { WarAnalytics(clan, war) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { WarHistoryTable(vm, clan, war) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { LeadershipAnalytics(all) } }
     item { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DonationAnalytics(a) } }
