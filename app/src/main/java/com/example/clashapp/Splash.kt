@@ -60,6 +60,12 @@ fun SplashScreen(
     onDone: () -> Unit
 ) {
     var progress by remember { mutableFloatStateOf(0f) }
+    var splashAppeared by remember { mutableStateOf(false) }
+    val introAlpha by animateFloatAsState(
+        targetValue = if (splashAppeared) 1f else 0f,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "splash-intro-fade"
+    )
     var sourceLogoBounds by remember { mutableStateOf<Rect?>(null) }
     val density = LocalDensity.current
     val source = sourceLogoBounds
@@ -88,6 +94,10 @@ fun SplashScreen(
     )
 
     LaunchedEffect(Unit) {
+        splashAppeared = true
+    }
+
+    LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
         while (progress < 1f) {
             val now = withFrameNanos { it }
@@ -105,7 +115,7 @@ fun SplashScreen(
 
     // Keep the animation layer at the full-window origin: logo bounds are measured in root
     // coordinates, so applying them inside an inset-padded parent causes an end-of-flight jump.
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = introAlpha }) {
         // Keep splash content in the same safe area as before, while the travelling logo uses root coordinates.
         Box(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
