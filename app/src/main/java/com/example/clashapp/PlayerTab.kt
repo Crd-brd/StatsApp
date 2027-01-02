@@ -106,7 +106,10 @@ fun PlayerTab(vm: MainViewModel) {
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Spacer(Modifier.height(pad.calculateTopPadding()))
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                             when (val s = state) {
                                 Load.Idle -> {}
                                 Load.Loading -> Box(
@@ -147,11 +150,13 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
                 }
                 Column(Modifier.weight(1f)) {
                     Muted("Clan", 11)
-                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("View clan", color = accent, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 6.dp)
+                ) {
+                    Text("View", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     AppIcon(Ico.ChevronRight, iconSize = 18.dp, tint = accent)
                 }
             }
@@ -161,16 +166,21 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
     // ---------- win / loss ----------
     Panel {
         PanelHeader("Battle record") { showInfo("Battle record", TIP_WINLOSS) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${p.wins} wins", fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E))
-            Text("${p.losses} losses", fontWeight = FontWeight.SemiBold, color = Color(0xFFEF4444))
-        }
-        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
-            Box(Modifier.weight(p.wins.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Color(0xFF22C55E)))
-            Box(Modifier.weight(p.losses.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Color(0xFFEF4444)))
-        }
         val rate = if (p.battleCount > 0) "%.1f%%".format(p.wins * 100.0 / p.battleCount) else "-"
-        Muted("Win rate $rate  \u2022  ${p.battleCount} battles")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BattleMetric("${p.wins}", "Wins", Color(0xFF22C55E), Modifier.weight(1f))
+            BattleMetric("${p.losses}", "Losses", Color(0xFFEF4444), Modifier.weight(1f))
+            BattleMetric(rate, "Win rate", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
+            if (p.wins + p.losses > 0) {
+                Box(Modifier.weight(p.wins.toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(Color(0xFF22C55E)))
+                Box(Modifier.weight(p.losses.toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(Color(0xFFEF4444)))
+            } else {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
+            }
+        }
+        Muted("${p.battleCount} battles played", 11)
     }
 
     DetailsPanel(p, vm, showInfo)
@@ -190,6 +200,19 @@ private fun PlayerContent(p: Player, vm: MainViewModel) {
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { info = null }) { Text("Got it") } }
         )
+    }
+}
+
+@Composable
+private fun BattleMetric(value: String, label: String, valueColor: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f))
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = valueColor, maxLines = 1)
+        Muted(label, 11)
     }
 }
 
