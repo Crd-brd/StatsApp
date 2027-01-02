@@ -644,15 +644,18 @@ class CollapseState {
 fun SearchScaffold(
     state: CollapseState,
     searchBar: @Composable () -> Unit,
+    topActionsHeight: Dp = 0.dp,
+    topActions: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val density = LocalDensity.current
     val hero = LocalExtras.current.hero
     val statusDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var barPx by remember { mutableIntStateOf(0) }
+    val barHeight = with(density) { barPx.toDp() }
 
     Box(Modifier.fillMaxSize().nestedScroll(state.connection)) {
-        content(PaddingValues(top = statusDp + with(density) { barPx.toDp() }))
+        content(PaddingValues(top = statusDp + barHeight + topActionsHeight))
 
         Column(Modifier.align(Alignment.TopCenter)) {
             // status bar area always stays solid so icons never sit on top of scrolling content
@@ -672,6 +675,16 @@ fun SearchScaffold(
                 ) {
                     searchBar()
                 }
+            }
+        }
+
+        if (topActions != null && topActionsHeight > 0.dp) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = statusDp + barHeight + 4.dp, end = 14.dp)
+            ) {
+                topActions()
             }
         }
     }
