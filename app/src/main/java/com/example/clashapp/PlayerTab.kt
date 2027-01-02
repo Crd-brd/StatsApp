@@ -418,9 +418,10 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
                             )
                         }
                     }
-                    if (years != null && years.iconUrls?.large != null) {
+                    val yearsBadgeIcon = years?.iconUrls?.large ?: years?.iconUrls?.medium ?: years?.iconUrls?.small
+                    if (yearsBadgeIcon != null) {
                         AsyncImage(
-                            model = years.iconUrls.large,
+                            model = yearsBadgeIcon,
                             contentDescription = "Years played badge, level ${years.level}",
                             modifier = Modifier
                                 .padding(top = 3.dp)
