@@ -205,11 +205,13 @@ private fun PlayerHero(p: Player, onInfo: (String, String) -> Unit) {
     val years = p.badges.orEmpty().firstOrNull { it.name?.lowercase()?.contains("yearsplayed") == true }
     val frac = if (p.bestTrophies > 0) (p.trophies.toFloat() / p.bestTrophies).coerceIn(0f, 1f) else 0f
 
-    Panel(
-        Modifier.background(
-            Brush.verticalGradient(ex.card),
-            RoundedCornerShape(18.dp)
-        )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(ex.card))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         CompositionLocalProvider(LocalContentColor provides ex.onCard) {
             Row(
