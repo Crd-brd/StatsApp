@@ -449,19 +449,20 @@ private fun MemberRow(
 ) {
     val m = v.m
     val (value, label) = metricFor(v, key)
+    val rowShape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(rowShape)
             .background(MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 10.dp),
+                Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -501,9 +502,12 @@ private fun MemberRow(
 private fun MemberDetails(v: MemberView, hasWar: Boolean, hasHist: Boolean, onOpen: () -> Unit) {
     val m = v.m
     Column(
-        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        Modifier.fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        Spacer(Modifier.height(2.dp))
         InfoRow("Tag", m.tag)
         InfoRow("Role", roleLabel(m.role))
         m.arena?.name?.let { InfoRow("Arena", it) }
@@ -620,11 +624,11 @@ private fun CopyControls(rows: List<MemberView>, vm: MainViewModel, hasWar: Bool
 private fun CopyRow(v: MemberView, checked: Boolean, hasWar: Boolean, onToggle: () -> Unit) {
     val m = v.m
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onToggle)
-            .padding(end = 12.dp),
+            .padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggle() })
